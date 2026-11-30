@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -10,12 +9,12 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import { creativeSpaceService } from "@/services/creative-space.service";
 import type {
   CreativeSpace,
-  CreativeSpaceStatus,
+  AvailabilityStatus,
   CreativeSpaceType,
 } from "@/types/creative-space";
 
 type TypeFilter = "ALL" | CreativeSpaceType;
-type StatusFilter = "ALL" | CreativeSpaceStatus;
+type StatusFilter = "ALL" | AvailabilityStatus;
 type SortOption = "UPDATED_DESC" | "NAME_ASC" | "PRICE_ASC" | "PRICE_DESC";
 
 const sortOptions: { value: SortOption; label: string }[] = [
@@ -29,17 +28,26 @@ function getTypeLabel(type: CreativeSpaceType): string {
   return type === "DARKROOM" ? "Darkroom" : "Studio";
 }
 
-function getStatusLabel(status: CreativeSpaceStatus): string {
-  return status === "ACTIVE" ? "Đang hoạt động" : "Ngừng hoạt động";
+function getStatusLabel(status?: AvailabilityStatus | null): string {
+  switch (status) {
+    case "AVAILABLE":
+      return "Có sẵn";
+    case "UNAVAILABLE":
+      return "Không khả dụng";
+    case "MAINTENANCE":
+      return "Đang bảo trì";
+    default:
+      return "Chưa xác định";
+  }
 }
 
 function formatPrice(space: CreativeSpace): string {
-  const amount = Number(space.priceAmount);
+  const amount = Number(space.hourlyPrice);
   const formattedAmount = Number.isFinite(amount)
     ? amount.toLocaleString("vi-VN")
     : "Chưa xác định";
 
-  return `${formattedAmount} ${space.currency ?? "VND"} / ${space.pricingUnit ?? ""}`;
+  return `${formattedAmount} VND / giờ`;
 }
 
 // Hiển thị ảnh đầu tiên và ảnh dự phòng nếu URL không tải được.
@@ -134,8 +142,9 @@ export default function CreativeSpacesPage() {
   const statistics = useMemo(
     () => ({
       total: spaces.length,
-      active: spaces.filter((space) => space.status === "ACTIVE").length,
-      inactive: spaces.filter((space) => space.status === "INACTIVE").length,
+      available: spaces.filter((space) => space.availabilityStatus === "AVAILABLE").length,
+      unavailable: spaces.filter((space) => space.availabilityStatus === "UNAVAILABLE").length,
+      maintenance: spaces.filter((space) => space.availabilityStatus === "MAINTENANCE").length,
     }),
     [spaces],
   );
@@ -146,16 +155,16 @@ export default function CreativeSpacesPage() {
 
     const result = spaces.filter((space) => {
       const name = String(space.name ?? "").toLocaleLowerCase("vi-VN");
-      const location = String(space.location ?? "").toLocaleLowerCase("vi-VN");
+      const location = String(space.address ?? "").toLocaleLowerCase("vi-VN");
 
       const matchesSearch =
         !keyword || name.includes(keyword) || location.includes(keyword);
 
       const matchesType =
-        typeFilter === "ALL" || space.type === typeFilter;
+        typeFilter === "ALL" || space.spaceType === typeFilter;
 
       const matchesStatus =
-        statusFilter === "ALL" || space.status === statusFilter;
+        statusFilter === "ALL" || space.availabilityStatus === statusFilter;
 
       return matchesSearch && matchesType && matchesStatus;
     });
@@ -170,14 +179,14 @@ export default function CreativeSpacesPage() {
 
         case "PRICE_ASC":
           return (
-            (Number(a.priceAmount) || 0) -
-            (Number(b.priceAmount) || 0)
+            (Number(a.hourlyPrice) || 0) -
+            (Number(b.hourlyPrice) || 0)
           );
 
         case "PRICE_DESC":
           return (
-            (Number(b.priceAmount) || 0) -
-            (Number(a.priceAmount) || 0)
+            (Number(b.hourlyPrice) || 0) -
+            (Number(a.hourlyPrice) || 0)
           );
 
         case "UPDATED_DESC":
@@ -230,10 +239,9 @@ export default function CreativeSpacesPage() {
               + Tạo Creative Space
             </Link>
           </div>
-
           {/* Thống kê */}
           {!loading && !error && (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-[18px] fpp-card p-5">
                 <p className="text-sm text-[var(--text-muted)]">
                   Tổng Creative Spaces
@@ -244,16 +252,23 @@ export default function CreativeSpacesPage() {
               </div>
 
               <div className="rounded-[18px] border border-[#B9DEC9] bg-white p-5 shadow-sm">
-                <p className="text-sm text-[var(--text-muted)]">Đang hoạt động</p>
+                <p className="text-sm text-[var(--text-muted)]">Có sẵn</p>
                 <p className="mt-2 text-3xl font-bold text-[var(--success)]">
-                  {statistics.active}
+                  {statistics.available}
                 </p>
               </div>
 
               <div className="rounded-[18px] fpp-card p-5">
-                <p className="text-sm text-[var(--text-muted)]">Ngừng hoạt động</p>
+                <p className="text-sm text-[var(--text-muted)]">Không khả dụng</p>
                 <p className="mt-2 text-3xl font-bold text-[var(--text-secondary)]">
-                  {statistics.inactive}
+                  {statistics.unavailable}
+                </p>
+              </div>
+
+              <div className="rounded-[18px] fpp-card p-5">
+                <p className="text-sm text-[var(--text-muted)]">Đang bảo trì</p>
+                <p className="mt-2 text-3xl font-bold text-[#946200]">
+                  {statistics.maintenance}
                 </p>
               </div>
             </div>
@@ -321,8 +336,9 @@ export default function CreativeSpacesPage() {
                     className="w-full rounded-xl border border-[var(--border-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
                   >
                     <option value="ALL">Tất cả trạng thái</option>
-                    <option value="ACTIVE">Đang hoạt động</option>
-                    <option value="INACTIVE">Ngừng hoạt động</option>
+                    <option value="AVAILABLE">Có sẵn</option>
+                    <option value="UNAVAILABLE">Không khả dụng</option>
+                    <option value="MAINTENANCE">Đang bảo trì</option>
                   </select>
                 </div>
 
@@ -454,17 +470,19 @@ export default function CreativeSpacesPage() {
                   <div className="flex flex-1 flex-col p-5">
                     <div className="flex items-start justify-between gap-3">
                       <span className="rounded-md bg-[#FFF0E5] px-3 py-1 text-sm font-medium text-[var(--primary)]">
-                        {getTypeLabel(space.type)}
+                        {getTypeLabel(space.spaceType)}
                       </span>
 
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          space.status === "ACTIVE"
+                          space.availabilityStatus === "AVAILABLE"
                             ? "bg-[#E8F4EC] text-[var(--success)]"
-                            : "bg-[var(--surface-soft)] text-[var(--text-secondary)]"
+                            : space.availabilityStatus === "MAINTENANCE"
+                              ? "bg-[#FFF4DB] text-[#946200]"
+                              : "bg-[var(--surface-soft)] text-[var(--text-secondary)]"
                         }`}
                       >
-                        {getStatusLabel(space.status)}
+                        {getStatusLabel(space.availabilityStatus)}
                       </span>
                     </div>
 
@@ -487,7 +505,7 @@ export default function CreativeSpacesPage() {
                         <strong>Giá:</strong> {formatPrice(space)}
                       </p>
                       <p>
-                        <strong>Địa điểm:</strong> {space.location}
+                        <strong>Địa điểm:</strong> {space.address}
                       </p>
                     </div>
 
