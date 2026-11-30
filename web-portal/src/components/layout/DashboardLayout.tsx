@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -28,16 +28,38 @@ export default function DashboardLayout({
   const isAdmin = roles.includes("ADMINISTRATOR");
   const isProvider = roles.includes("SERVICE_PROVIDER");
 
+  // Chỉ hiển thị các trang phù hợp với vai trò tài khoản.
   const dashboardLinks: DashboardLink[] = [
     ...(isAdmin
       ? [{ href: "/dashboard/admin", label: "Admin Dashboard" }]
       : []),
     ...(isProvider
-      ? [{ href: "/dashboard/provider", label: "Provider Dashboard" }]
+      ? [
+          { href: "/dashboard/provider", label: "Provider Dashboard" },
+          {
+            href: "/dashboard/provider/creative-spaces",
+            label: "Creative Spaces",
+          },
+          {
+            href: "/dashboard/provider/equipment",
+            label: "Equipment",
+          },
+          {
+            href: "/dashboard/provider/consumables",
+            label: "Consumables",
+          },
+        ]
       : []),
   ];
 
   function isActive(href: string): boolean {
+    if (
+      href === "/dashboard/provider" ||
+      href === "/dashboard/admin"
+    ) {
+      return pathname === href;
+    }
+
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
@@ -85,6 +107,7 @@ export default function DashboardLayout({
 
   return (
     <div className="flex min-h-screen bg-[#F8F1E7] text-[#49382D]">
+      {/* Desktop sidebar */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-[#E9DED2] bg-[#FFF9F2] lg:flex">
         <div className="border-b border-[#E9DED2] px-7 py-7">
           <Link href="/" className="inline-block">
@@ -110,7 +133,10 @@ export default function DashboardLayout({
             Menu chính
           </p>
 
-          <nav aria-label="Điều hướng chính" className="space-y-1.5">
+          <nav
+            aria-label="Điều hướng chính"
+            className="space-y-1.5"
+          >
             {renderNavigationLinks()}
           </nav>
         </div>
@@ -126,6 +152,7 @@ export default function DashboardLayout({
         </div>
       </aside>
 
+      {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-[#E9DED2] bg-white/95 px-4 py-4 backdrop-blur sm:px-7 lg:px-10">
           <div className="flex items-center justify-between gap-4">
@@ -134,6 +161,7 @@ export default function DashboardLayout({
                 <span className="text-lg font-extrabold text-[#FF5A00]">
                   FILM.
                 </span>
+
                 <span className="text-sm font-bold text-[#49382D]">
                   Studio
                 </span>
@@ -157,6 +185,7 @@ export default function DashboardLayout({
             </button>
           </div>
 
+          {/* Mobile navigation */}
           <nav
             aria-label="Điều hướng chính"
             className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden"
