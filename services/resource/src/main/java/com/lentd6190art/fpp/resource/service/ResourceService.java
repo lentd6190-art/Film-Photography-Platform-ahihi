@@ -102,6 +102,8 @@ public class ResourceService {
                                                 ? attributes.status()
                                                 : "ACTIVE");
 
+                entity.setOperatingHours(attributes.operatingHours());
+
                 CreativeSpace saved = creativeSpaceRepository.save(entity);
 
                 return toResourceResponse(saved);
@@ -355,6 +357,10 @@ public class ResourceService {
                                 attributes.status() != null
                                                 ? attributes.status()
                                                 : entity.getStatus());
+
+                if (attributes.operatingHours() != null) {
+                        entity.setOperatingHours(attributes.operatingHours());
+                }
 
                 CreativeSpace updated = creativeSpaceRepository.save(entity);
 
@@ -700,6 +706,7 @@ public class ResourceService {
                 attributes.put("capacity", entity.getCapacity());
                 attributes.put("areaSqm", entity.getAreaSqm());
                 attributes.put("hourlyPrice", entity.getHourlyPrice());
+                attributes.put("operatingHours", entity.getOperatingHours());
 
                 return new ResourceResponse(
                                 entity.getId(),
