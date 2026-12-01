@@ -74,7 +74,7 @@ class AuthInterceptor extends Interceptor {
       }
 
       final response = await _refreshDio.post<dynamic>(
-        '/api/v1/auth/refresh-token',
+        '/api/identity/v1/auth/refresh-token',
         data: {'refreshToken': refreshToken},
         options: Options(extra: {'skipAuth': true}),
       );

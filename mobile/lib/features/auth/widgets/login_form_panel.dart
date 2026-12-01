@@ -1,7 +1,61 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
 
-class LoginFormPanel extends StatelessWidget {
-  const LoginFormPanel({super.key});
+class LoginFormPanel extends StatefulWidget {
+  const LoginFormPanel({super.key, required this.authService});
+
+  final AuthService authService;
+
+  @override
+  State<LoginFormPanel> createState() => _LoginFormPanelState();
+}
+
+class _LoginFormPanelState extends State<LoginFormPanel> {
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+
+  bool _isLoading = false;
+  Future<void> _handleLogin() async {
+  final email = _emailController.text.trim();
+  final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập email và mật khẩu')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await widget.authService.login(
+        email: email,
+        password: password,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đăng nhập thành công!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đăng nhập thất bại: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+  
 
   static const Color darkBrown = Color(0xFF49352B);
   static const Color orange = Color(0xFFFF6500);
@@ -74,6 +128,7 @@ class LoginFormPanel extends StatelessWidget {
         const SizedBox(height: 8),
 
         TextField(
+          controller: _emailController,
           keyboardType: TextInputType.emailAddress,
           decoration: _inputDecoration('Nhập email của bạn'),
         ),
@@ -93,6 +148,7 @@ class LoginFormPanel extends StatelessWidget {
         const SizedBox(height: 8),
 
         TextField(
+          controller: _passwordController,
           obscureText: true,
           decoration: _inputDecoration('Nhập mật khẩu'),
         ),
@@ -103,7 +159,7 @@ class LoginFormPanel extends StatelessWidget {
         SizedBox(
           height: 48,
           child: FilledButton(
-            onPressed: () {},
+            onPressed: _isLoading ? null : _handleLogin,
             style: FilledButton.styleFrom(
               backgroundColor: orange,
               foregroundColor: Colors.white,
@@ -233,5 +289,11 @@ class LoginFormPanel extends StatelessWidget {
         borderSide: const BorderSide(color: orange, width: 1.3),
       ),
     );
+  }
+  @override
+    void dispose() {
+      _emailController.dispose();
+      _passwordController.dispose();
+      super.dispose();
   }
 }

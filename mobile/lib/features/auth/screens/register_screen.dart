@@ -1,13 +1,84 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
 
-class RegisterScreen extends StatelessWidget {
-  const RegisterScreen({super.key});
+  class RegisterScreen extends StatefulWidget {
+    const RegisterScreen({super.key, required this.authService});
+
+    final AuthService authService;
+
+    @override
+    State<RegisterScreen> createState() => _RegisterScreenState();
+  }
+
+  class _RegisterScreenState extends State<RegisterScreen> {
+    final TextEditingController _nameController = TextEditingController();
+    final TextEditingController _emailController = TextEditingController();
+    final TextEditingController _passwordController = TextEditingController();
+    final TextEditingController _confirmPasswordController =
+        TextEditingController();
+
+    bool _isLoading = false;
 
   static const Color background = Color(0xFFF7F1E9);
   static const Color darkBrown = Color(0xFF49352B);
   static const Color orange = Color(0xFFFF6500);
   static const Color mutedBrown = Color(0xFF8A8178);
 
+  Future<void> _handleRegister() async {
+    final fullName = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
+
+    if (fullName.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty ||
+        confirmPassword.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập đầy đủ thông tin')),
+      );
+      return;
+    }
+
+    if (password != confirmPassword) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mật khẩu xác nhận không khớp')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await widget.authService.register(
+        email: email,
+        password: password,
+        fullName: fullName,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đăng ký thành công')),
+      );
+
+      Navigator.pushReplacementNamed(context, '/login');
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đăng ký thất bại: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -125,6 +196,7 @@ class RegisterScreen extends StatelessWidget {
                             _field(
                               label: 'Họ và tên',
                               hint: 'Nhập họ và tên',
+                              controller: _nameController,
                             ),
 
                             const SizedBox(height: 18),
@@ -133,6 +205,7 @@ class RegisterScreen extends StatelessWidget {
                               label: 'Email',
                               hint: 'Nhập email của bạn',
                               keyboardType: TextInputType.emailAddress,
+                               controller: _emailController,
                             ),
 
                             const SizedBox(height: 18),
@@ -141,6 +214,7 @@ class RegisterScreen extends StatelessWidget {
                               label: 'Mật khẩu',
                               hint: 'Tạo mật khẩu',
                               obscureText: true,
+                              controller: _passwordController,
                             ),
 
                             const SizedBox(height: 18),
@@ -149,6 +223,7 @@ class RegisterScreen extends StatelessWidget {
                               label: 'Xác nhận mật khẩu',
                               hint: 'Nhập lại mật khẩu',
                               obscureText: true,
+                              controller: _confirmPasswordController,
                             ),
 
                             const SizedBox(height: 28),
@@ -156,7 +231,7 @@ class RegisterScreen extends StatelessWidget {
                             SizedBox(
                               height: 52,
                               child: FilledButton(
-                                onPressed: () {},
+                                onPressed: _isLoading ? null : _handleRegister,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: orange,
                                   foregroundColor: Colors.white,
@@ -238,6 +313,7 @@ class RegisterScreen extends StatelessWidget {
     required String label,
     required String hint,
     TextInputType keyboardType = TextInputType.text,
+    TextEditingController? controller,
     bool obscureText = false,
   }) {
     return Column(
@@ -253,6 +329,7 @@ class RegisterScreen extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         TextField(
+          controller: controller,
           keyboardType: keyboardType,
           obscureText: obscureText,
           decoration: InputDecoration(
