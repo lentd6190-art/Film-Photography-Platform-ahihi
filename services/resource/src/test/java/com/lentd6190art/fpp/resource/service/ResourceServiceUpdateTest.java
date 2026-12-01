@@ -88,6 +88,12 @@ class ResourceServiceUpdateTest {
         existing.setHourlyPrice(new BigDecimal("100000"));
         existing.setStatus("ACTIVE");
 
+        Map<String, Object> existingOperatingHours = Map.of(
+                "MONDAY", "08:00-17:00",
+                "TUESDAY", "08:00-17:00");
+
+        existing.setOperatingHours(existingOperatingHours);
+
         when(creativeSpaceRepository.findByIdAndProviderId(resourceId, providerId))
                 .thenReturn(Optional.of(existing));
 
@@ -98,7 +104,8 @@ class ResourceServiceUpdateTest {
                 10,
                 new BigDecimal("80.00"),
                 new BigDecimal("200000"),
-                "ACTIVE");
+                "ACTIVE",
+                null);
 
         when(objectMapper.convertValue(
                 org.mockito.ArgumentMatchers.any(),
@@ -137,8 +144,160 @@ class ResourceServiceUpdateTest {
                 new BigDecimal("200000"),
                 response.attributes().get("hourlyPrice"));
 
+        assertEquals(
+                existingOperatingHours,
+                response.attributes().get("operatingHours"));
+
         verify(creativeSpaceRepository).save(existing);
     }
+
+        @Test
+        void updateCreativeSpace_shouldUpdateOperatingHoursSuccessfully() {
+        // Arrange
+        UUID resourceId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        mockAuthentication(providerId);
+
+        OffsetDateTime now = OffsetDateTime.now();
+
+        CreativeSpace existing = new CreativeSpace();
+        ReflectionTestUtils.setField(existing, "id", resourceId);
+        ReflectionTestUtils.setField(existing, "createdAt", now);
+        ReflectionTestUtils.setField(existing, "updatedAt", now);
+
+        existing.setProviderId(providerId);
+        existing.setName("Old Studio");
+        existing.setDescription("Old description");
+        existing.setAddress("Old Address");
+        existing.setCapacity(5);
+        existing.setHourlyPrice(new BigDecimal("100000"));
+        existing.setStatus("ACTIVE");
+        existing.setOperatingHours(Map.of(
+                "MONDAY", "08:00-17:00"));
+
+        Map<String, Object> newOperatingHours = Map.of(
+                "MONDAY", "09:00-18:00",
+                "TUESDAY", "09:00-18:00");
+
+        CreativeSpaceAttributes attributes = new CreativeSpaceAttributes(
+                "123 Updated Street",
+                null,
+                null,
+                10,
+                null,
+                new BigDecimal("200000"),
+                "ACTIVE",
+                newOperatingHours);
+
+        when(creativeSpaceRepository.findByIdAndProviderId(
+                resourceId, providerId))
+                .thenReturn(Optional.of(existing));
+
+        when(objectMapper.convertValue(
+                any(),
+                eq(CreativeSpaceAttributes.class)))
+                .thenReturn(attributes);
+
+        when(creativeSpaceRepository.save(existing))
+                .thenReturn(existing);
+
+        ResourceRequest request = new ResourceRequest(
+                ResourceType.CREATIVE_SPACE,
+                "Updated Studio",
+                "Updated description",
+                Map.of("operatingHours", newOperatingHours));
+
+        // Act
+        ResourceResponse response = resourceService.updateResource(
+                ResourceType.CREATIVE_SPACE,
+                resourceId,
+                request,
+                authentication);
+
+        // Assert
+        assertEquals(
+                newOperatingHours,
+                existing.getOperatingHours());
+
+        assertEquals(
+                newOperatingHours,
+                response.attributes().get("operatingHours"));
+
+        verify(creativeSpaceRepository).save(existing);
+        }
+
+        @Test
+        void updateCreativeSpace_shouldClearOperatingHoursWhenEmptyMapProvided() {
+        // Arrange
+        UUID resourceId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        mockAuthentication(providerId);
+
+        OffsetDateTime now = OffsetDateTime.now();
+
+        CreativeSpace existing = new CreativeSpace();
+        ReflectionTestUtils.setField(existing, "id", resourceId);
+        ReflectionTestUtils.setField(existing, "createdAt", now);
+        ReflectionTestUtils.setField(existing, "updatedAt", now);
+
+        existing.setProviderId(providerId);
+        existing.setName("Old Studio");
+        existing.setDescription("Old description");
+        existing.setAddress("Old Address");
+        existing.setCapacity(5);
+        existing.setHourlyPrice(new BigDecimal("100000"));
+        existing.setStatus("ACTIVE");
+        existing.setOperatingHours(Map.of(
+                "MONDAY", "08:00-17:00"));
+
+        Map<String, Object> emptyOperatingHours = Map.of();
+
+        CreativeSpaceAttributes attributes = new CreativeSpaceAttributes(
+                "123 Updated Street",
+                null,
+                null,
+                10,
+                null,
+                BigDecimal.ZERO,
+                "ACTIVE",
+                emptyOperatingHours);
+
+        when(creativeSpaceRepository.findByIdAndProviderId(
+                resourceId, providerId))
+                .thenReturn(Optional.of(existing));
+
+        when(objectMapper.convertValue(
+                any(),
+                eq(CreativeSpaceAttributes.class)))
+                .thenReturn(attributes);
+
+        when(creativeSpaceRepository.save(existing))
+                .thenReturn(existing);
+
+        ResourceRequest request = new ResourceRequest(
+                ResourceType.CREATIVE_SPACE,
+                "Updated Studio",
+                "Updated description",
+                Map.of("operatingHours", emptyOperatingHours));
+
+        // Act
+        ResourceResponse response = resourceService.updateResource(
+                ResourceType.CREATIVE_SPACE,
+                resourceId,
+                request,
+                authentication);
+
+        // Assert
+        assertEquals(
+                emptyOperatingHours,
+                existing.getOperatingHours());
+
+        assertEquals(
+                emptyOperatingHours,
+                response.attributes().get("operatingHours"));
+
+        verify(creativeSpaceRepository).save(existing);
+        }
 
     @Test
     void updateResource_shouldRejectUpdatingResourceOfAnotherProvider() {
@@ -250,7 +409,8 @@ class ResourceServiceUpdateTest {
                 0,
                 null,
                 new BigDecimal("200000"),
-                "ACTIVE");
+                "ACTIVE",
+                null);
 
         when(objectMapper.convertValue(
                 org.mockito.ArgumentMatchers.any(),
@@ -306,7 +466,8 @@ class ResourceServiceUpdateTest {
                 10,
                 null,
                 null, // Keep existing hourly price
-                "ACTIVE");
+                "ACTIVE",
+                null);
 
         when(objectMapper.convertValue(
                 org.mockito.ArgumentMatchers.any(),
