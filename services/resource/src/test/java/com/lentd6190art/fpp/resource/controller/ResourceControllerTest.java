@@ -7,6 +7,8 @@ import com.lentd6190art.fpp.resource.service.CreativeSpaceService;
 import com.lentd6190art.fpp.resource.service.ResourceService;
 import com.lentd6190art.fpp.resource.config.JwtService;
 import com.lentd6190art.fpp.resource.exception.ResourceNotFoundException;
+import com.lentd6190art.fpp.resource.service.MaintenanceService;
+import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,12 @@ class ResourceControllerTest {
 
     @MockitoBean
     private CreativeSpaceService creativeSpaceService;
+
+    @MockitoBean
+    private MaintenanceService maintenanceService;
+
+    @MockitoBean
+    private ResourceAvailabilityService resourceAvailabilityService;
 
     @Test
     void updateResource_shouldReturn200AndUpdatedResource() throws Exception {

@@ -1,9 +1,11 @@
-
 package com.lentd6190art.fpp.resource.service;
 
 import com.lentd6190art.fpp.resource.dto.request.ResourceRequest;
 import com.lentd6190art.fpp.resource.dto.request.EquipmentAttributes;
 import com.lentd6190art.fpp.resource.dto.request.ConsumableAttributes;
+import com.lentd6190art.fpp.resource.dto.request.CreativeSpaceAttributes;
+import com.lentd6190art.fpp.resource.dto.response.ResourceResponse;
+import com.lentd6190art.fpp.resource.model.CreativeSpace;
 import com.lentd6190art.fpp.resource.model.Equipment;
 import com.lentd6190art.fpp.resource.model.Consumable;
 import com.lentd6190art.fpp.resource.model.enums.ResourceType;
@@ -12,18 +14,25 @@ import com.lentd6190art.fpp.resource.repository.EquipmentRepository;
 import com.lentd6190art.fpp.resource.repository.ConsumableRepository;
 import com.lentd6190art.fpp.resource.config.ProviderAuthenticationDetails;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.exc.InvalidFormatException;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
+
 
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
+import java.time.OffsetDateTime;
+
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -106,6 +115,67 @@ class ResourceServiceCreateTest {
 
         verify(equipmentRepository, never()).save(any(Equipment.class));
     }
+
+    // Creative Space creation
+
+        @Test
+        void createCreativeSpace_shouldSaveAndReturnOperatingHours() {
+        // Arrange: Prepare operating hours
+        Map<String, Object> operatingHours = Map.of(
+                "MONDAY", "09:00-18:00",
+                "TUESDAY", "09:00-18:00");
+
+        ResourceRequest request = new ResourceRequest(
+                ResourceType.CREATIVE_SPACE,
+                "FPP Studio",
+                "Photography studio",
+                Map.of(
+                        "address", "123 Photography Street",
+                        "capacity", 10,
+                        "operatingHours", operatingHours));
+
+        CreativeSpaceAttributes attributes = new CreativeSpaceAttributes(
+                "123 Photography Street",
+                null,
+                null,
+                10,
+                null,
+                BigDecimal.ZERO,
+                "ACTIVE",
+                operatingHours);
+
+        when(objectMapper.convertValue(
+                any(),
+                eq(CreativeSpaceAttributes.class)))
+                .thenReturn(attributes);
+
+        // Mock repository save and initialize timestamps.
+        when(creativeSpaceRepository.save(any(CreativeSpace.class)))
+                .thenAnswer(invocation -> {
+                        CreativeSpace entity = invocation.getArgument(0);
+
+                        OffsetDateTime now = OffsetDateTime.now();
+
+                        ReflectionTestUtils.setField(entity, "createdAt", now);
+                        ReflectionTestUtils.setField(entity, "updatedAt", now);
+
+                        return entity;
+                });
+
+        // Act
+        ResourceResponse response =
+                resourceService.createResource(request, authentication);
+
+        // Assert: Verify persisted entity
+        verify(creativeSpaceRepository).save(any(CreativeSpace.class));
+
+        // Assert: Verify API response
+        assertNotNull(response);
+        assertEquals(
+                operatingHours,
+                response.attributes().get("operatingHours"));
+        }
+
 
     // Equipment validation
 
@@ -232,6 +302,7 @@ class ResourceServiceCreateTest {
 
         verify(consumableRepository, never()).save(any(Consumable.class));
     }
+
     @Test
     void objectMapper_shouldThrowInvalidFormatExceptionForInvalidNumericValue() {
         ObjectMapper realObjectMapper = JsonMapper.builder().build();
