@@ -1,35 +1,46 @@
 ﻿export type CreativeSpaceType = "DARKROOM" | "STUDIO";
 
-export type CreativeSpaceStatus = "ACTIVE" | "INACTIVE";
+export type AvailabilityStatus =
+  | "AVAILABLE"
+  | "UNAVAILABLE"
+  | "MAINTENANCE";
 
-export interface CreativeSpace {
-  id: string;
-  ownerId: string;
+export type CreativeSpaceStatus = string;
+
+export interface CreativeSpaceFormData {
   name: string;
-  type: CreativeSpaceType;
-  description: string;
-  dimensions: string;
+  description?: string | null;
+  address: string;
+  latitude?: number | null;
+  longitude?: number | null;
   capacity: number;
-  artisticStyle: string;
-  lighting: string;
-  ventilation: string;
-  acoustics: string;
-  facilities: string[];
-  amenities: string[];
-  operatingHours: string;
-  policies: string;
-  priceAmount: number;
-  currency: string;
-  pricingUnit: string;
-  images: string[];
-  location: string;
+  areaSqm?: number | null;
+  hourlyPrice: number;
+  spaceType: CreativeSpaceType;
+  dimensions: string;
+  artisticStyle?: string | null;
+  lighting?: string | null;
+  ventilation?: string | null;
+  acoustics?: string | null;
+  amenities?: string[];
+  operatingHours?: Record<string, unknown> | null;
+  policies?: string | null;
+  images?: string[];
+  availabilityStatus?: AvailabilityStatus | null;
+}
+
+export interface CreativeSpace extends CreativeSpaceFormData {
+  id: string;
+  providerId: string;
   status: CreativeSpaceStatus;
   createdAt: string;
   updatedAt: string;
 }
 
-export type CreativeSpaceFormData = Omit<
-  CreativeSpace,
-  "id" | "ownerId" | "status" | "createdAt" | "updatedAt"
->;
-
+export interface CreativeSpacePage {
+  content: CreativeSpace[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+}
