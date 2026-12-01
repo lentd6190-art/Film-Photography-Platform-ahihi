@@ -155,7 +155,7 @@ function CreateCreativeSpaceForm() {
     }
 
     if (!Number.isFinite(hourlyPrice) || hourlyPrice <= 0) {
-      setError("Giá thuê theo giờ phải lớn hơn 0.");
+      setError("Gi\u00E1 thu\u00EA ph\u1EA3i l\u1EDBn h\u01A1n 0.");
       return;
     }
 

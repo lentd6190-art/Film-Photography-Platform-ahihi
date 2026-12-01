@@ -98,7 +98,7 @@ function validateForm(
   }
 
   if ((form.artisticStyle ?? "").length > 150) {
-    return "Phong cách nghệ thuật tối đa 255 ký tự.";
+    return "Phong cách nghệ thuật tối đa 150 ký tự.";
   }
 
   if (
@@ -113,7 +113,7 @@ function validateForm(
   }
 
   if (operatingHoursText.length > 100) {
-    return "Giờ hoạt động tối đa 100 ký tự.";
+    return "Gi\u1EDD ho\u1EA1t \u0111\u1ED9ng t\u1ED1i \u0111a 100 k\u00FD t\u1EF1.";
   }
 
   if ((form.policies ?? "").length > 2000) {
