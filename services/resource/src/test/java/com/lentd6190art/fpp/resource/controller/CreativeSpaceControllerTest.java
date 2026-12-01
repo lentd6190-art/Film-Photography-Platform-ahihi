@@ -5,6 +5,8 @@ import com.lentd6190art.fpp.resource.dto.CreativeSpaceRequest;
 import com.lentd6190art.fpp.resource.dto.CreativeSpaceResponse;
 import com.lentd6190art.fpp.resource.model.enums.AvailabilityStatus;
 import com.lentd6190art.fpp.resource.model.enums.CreativeSpaceType;
+import com.lentd6190art.fpp.resource.service.MaintenanceService;
+import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
 
 import com.lentd6190art.fpp.resource.service.CreativeSpaceService;
 import com.lentd6190art.fpp.resource.service.ResourceService;
@@ -52,6 +54,12 @@ class CreativeSpaceControllerTest {
 
         @MockitoBean
         private ResourceService resourceService;
+
+        @MockitoBean
+        private MaintenanceService maintenanceService;
+
+        @MockitoBean
+        private ResourceAvailabilityService resourceAvailabilityService;
 
         private CreativeSpaceRequest createValidRequest() {
                 return new CreativeSpaceRequest(
