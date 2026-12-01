@@ -1,10 +1,11 @@
-﻿"use client";
+"use client";
 
 // Mục đích: Hiển thị trang đăng ký tài khoản Service Provider.
 // Trách nhiệm: Quản lý form đăng ký, kiểm tra dữ liệu đầu vào,
 // gửi yêu cầu đăng ký và hiển thị trạng thái phản hồi từ hệ thống.
 
 import { useState, type FormEvent } from "react";
+import axios from "axios";
 import Link from "next/link";
 
 import { authService } from "@/services/auth.service";
@@ -67,11 +68,17 @@ export default function ProviderRegisterPage() {
         address: "",
         serviceType: "",
       });
-    } catch {
-      // Thông báo lỗi chung khi yêu cầu đăng ký không thành công.
-      setError(
-        "Đăng ký không thành công. Vui lòng kiểm tra thông tin và thử lại.",
-      );
+    } catch (caughtError: unknown) {
+      if (
+        axios.isAxiosError(caughtError) &&
+        caughtError.response?.status === 409
+      ) {
+        setError("Email này đã được sử dụng. Vui lòng sử dụng email khác.");
+      } else {
+        setError(
+          "Đăng ký không thành công. Vui lòng kiểm tra thông tin và thử lại.",
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
