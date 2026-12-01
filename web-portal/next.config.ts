@@ -1,4 +1,4 @@
-import type { NextConfig } from "next";
+﻿import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
       {
         source: "/api/identity/:path*",
         destination: "http://localhost:5000/api/identity/:path*",
+      },
+      {
+        source: "/api/resource/:path*",
+        destination: "http://localhost:5000/api/resource/:path*",
       },
     ];
   },
