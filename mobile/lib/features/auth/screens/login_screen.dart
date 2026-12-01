@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import '../widgets/login_form_panel.dart';
+import '../services/auth_service.dart';
+
 
 class LoginScreen extends StatelessWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, required this.authService});
+
+  final AuthService authService;
 
   static const Color background = Color(0xFFF7F1E9);
   static const Color darkBrown = Color(0xFF49352B);
@@ -61,7 +65,7 @@ class LoginScreen extends StatelessWidget {
                                   constraints: const BoxConstraints(
                                     maxWidth: 460,
                                   ),
-                                  child: const LoginFormPanel(),
+                                  child: LoginFormPanel(authService: authService),
                                 ),
                               ),
                             ],
@@ -259,7 +263,7 @@ class LoginScreen extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: const LoginFormPanel(),
+          child: LoginFormPanel(authService: authService),
         ),
       ),
     );

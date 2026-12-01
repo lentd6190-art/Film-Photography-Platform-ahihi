@@ -14,7 +14,7 @@ class AuthService {
     required String password,
   }) async {
     final response = await _dio.post(
-      '/api/v1/auth/login',
+      '/api/identity/v1/auth/login',
       data: {'email': email, 'password': password},
     );
 
@@ -34,8 +34,13 @@ class AuthService {
     required String fullName,
   }) async {
     final response = await _dio.post(
-      '/api/v1/auth/register',
-      data: {'email': email, 'password': password, 'fullName': fullName},
+      '/api/identity/v1/auth/register',
+      data: {
+        'email': email,
+        'password': password,
+        'fullName': fullName,
+      },
+      options: Options(responseType: ResponseType.plain),
     );
 
     return response.data.toString();
@@ -49,7 +54,7 @@ class AuthService {
     }
 
     final response = await _dio.post(
-      '/api/v1/auth/refresh-token',
+      '/api/identity/v1/auth/refresh-token',
       data: {'refreshToken': oldRefreshToken},
     );
 
