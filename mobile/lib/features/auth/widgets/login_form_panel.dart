@@ -38,9 +38,7 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đăng nhập thành công!')),
-      );
+      Navigator.pushReplacementNamed(context, '/discovery');
     } catch (e) {
       if (!mounted) return;
 
