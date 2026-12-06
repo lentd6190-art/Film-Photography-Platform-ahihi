@@ -10,6 +10,7 @@ import com.lentd6190art.fpp.resource.service.MaintenanceService;
 import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
 import com.lentd6190art.fpp.resource.service.CreativeSpaceService;
 import com.lentd6190art.fpp.resource.service.ResourceService;
+import com.lentd6190art.fpp.resource.service.BookingCatalogService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,9 @@ class MaintenanceControllerTest {
 
     @MockitoBean
     private JwtService jwtService;
+
+    @MockitoBean
+    private BookingCatalogService bookingCatalogService;
 
     @Test
     void createMaintenance_shouldReturn201() throws Exception {
