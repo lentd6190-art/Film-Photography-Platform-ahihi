@@ -9,6 +9,7 @@ import com.lentd6190art.fpp.resource.config.JwtService;
 import com.lentd6190art.fpp.resource.exception.ResourceNotFoundException;
 import com.lentd6190art.fpp.resource.service.MaintenanceService;
 import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
+import com.lentd6190art.fpp.resource.service.BookingCatalogService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,9 @@ class ResourceControllerTest {
 
     @MockitoBean
     private ResourceAvailabilityService resourceAvailabilityService;
+
+    @MockitoBean
+    private BookingCatalogService bookingCatalogService;
 
     @Test
     void updateResource_shouldReturn200AndUpdatedResource() throws Exception {
