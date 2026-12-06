@@ -28,23 +28,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class BookingCatalogServiceTest {
-
         private BookingCatalogService bookingCatalogService;
-
         private CreativeSpaceRepository creativeSpaceRepository;
         private EquipmentRepository equipmentRepository;
         private ConsumableRepository consumableRepository;
+        private ResourceAvailabilityService resourceAvailabilityService;
 
         @BeforeEach
         void setUp() {
                 creativeSpaceRepository = mock(CreativeSpaceRepository.class);
                 equipmentRepository = mock(EquipmentRepository.class);
                 consumableRepository = mock(ConsumableRepository.class);
+                resourceAvailabilityService = mock(ResourceAvailabilityService.class);
 
                 bookingCatalogService = new BookingCatalogService(
                                 creativeSpaceRepository,
                                 equipmentRepository,
-                                consumableRepository);
+                                consumableRepository,
+                                resourceAvailabilityService
+                );
         }
 
         // Creative Space
