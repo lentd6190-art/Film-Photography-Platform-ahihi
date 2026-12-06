@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.time.OffsetDateTime;
 
 @RestController
 @RequestMapping("/api/booking-catalog")
@@ -52,5 +53,24 @@ public class BookingCatalogController {
                                 resourceId);
 
                 return ResponseEntity.ok(response);
+        }
+
+        @GetMapping("/{resourceType}/{resourceId}/availability")
+        @Operation(summary = "Check resource availability", description = "Checks operating hours, blocked periods and maintenance for a booking time slot.")
+        @ApiResponses({
+                        @ApiResponse(responseCode = "200", description = "Availability checked successfully"),
+                        @ApiResponse(responseCode = "400", description = "Invalid time range or resource type"),
+                        @ApiResponse(responseCode = "401", description = "Authentication required"),
+                        @ApiResponse(responseCode = "404", description = "Resource not found")
+        })
+        public ResponseEntity<Boolean> checkAvailability(
+                        @PathVariable ResourceType resourceType,
+                        @PathVariable UUID resourceId,
+                        @RequestParam OffsetDateTime startTime,
+                        @RequestParam OffsetDateTime endTime) {
+
+                return ResponseEntity.ok(
+                                bookingCatalogService.checkAvailability(
+                                                resourceType, resourceId, startTime, endTime));
         }
 }
