@@ -25,6 +25,13 @@ public class GlobalExceptionHandler {
                 return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage());
         }
 
+        @ExceptionHandler(ResourceUnavailableException.class)
+        public ResponseEntity<Map<String, Object>> handleResourceUnavailable(
+                        ResourceUnavailableException exception) {
+                return buildResponse(
+                                HttpStatus.CONFLICT,
+                                exception.getMessage());
+        }
 
         @ExceptionHandler(AccessDeniedException.class)
         public ResponseEntity<Map<String, Object>> handleAccessDenied(

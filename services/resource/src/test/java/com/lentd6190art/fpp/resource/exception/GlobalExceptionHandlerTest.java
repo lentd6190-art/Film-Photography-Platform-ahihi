@@ -31,11 +31,25 @@ class GlobalExceptionHandlerTest {
 
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
-        ResponseEntity<Map<String, Object>> response =
-                handler.handleJacksonException(exception);
+        ResponseEntity<Map<String, Object>> response = handler.handleJacksonException(exception);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(400, response.getBody().get("status"));
         assertEquals("Invalid request data", response.getBody().get("message"));
+    }
+
+    @Test
+    void handleResourceUnavailable_shouldReturnConflict() {
+        String message = "Creative space is not available for booking";
+
+        ResourceUnavailableException exception = new ResourceUnavailableException(message);
+
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+        ResponseEntity<Map<String, Object>> response = handler.handleResourceUnavailable(exception);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(409, response.getBody().get("status"));
+        assertEquals(message, response.getBody().get("message"));
     }
 }
