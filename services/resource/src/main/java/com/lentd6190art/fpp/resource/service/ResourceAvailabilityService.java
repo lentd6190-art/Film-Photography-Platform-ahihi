@@ -219,12 +219,12 @@ public class ResourceAvailabilityService {
     // =========================================================
 
     @Transactional(readOnly = true)
-    public boolean isAvailable(
-            ResourceType resourceType,
-            UUID resourceId,
-            OffsetDateTime startTime,
-            OffsetDateTime endTime,
-            Authentication authentication) {
+        public boolean isAvailable(
+                ResourceType resourceType,
+                UUID resourceId,
+                OffsetDateTime startTime,
+                OffsetDateTime endTime,
+                Authentication authentication) {
 
         validateResourceType(resourceType);
         validateResourceId(resourceId);
@@ -232,58 +232,90 @@ public class ResourceAvailabilityService {
 
         UUID providerId = getProviderId(authentication);
 
-        if (resourceType == ResourceType.CREATIVE_SPACE) {
+        return switch (resourceType) {
+                case CREATIVE_SPACE -> isCreativeSpaceAvailable(
+                        findOwnedCreativeSpace(resourceId, providerId),
+                        resourceId, startTime, endTime);
 
-            CreativeSpace creativeSpace = findOwnedCreativeSpace(
-                    resourceId,
-                    providerId);
+                case EQUIPMENT -> isEquipmentAvailable(
+                        findOwnedEquipment(resourceId, providerId),
+                        resourceId, startTime, endTime);
 
-            if (!isCreativeSpaceActive(creativeSpace)) {
-                return false;
-            }
-
-            if (!isWithinOperatingHours(
-                    creativeSpace.getOperatingHours(),
-                    startTime,
-                    endTime)) {
-                return false;
-            }
-
-            List<ResourceAvailability> periods =
-                    availabilityRepository
-                            .findOverlappingCreativeSpaceAvailability(
-                                    resourceId,
-                                    startTime,
-                                    endTime);
-
-            return isCoveredByAvailablePeriods(periods, startTime, endTime)
-                    && !hasBlockedPeriod(periods)
-                    && !hasOverlappingCreativeSpaceMaintenance(
-                            resourceId,
-                            startTime,
-                            endTime);
+                default -> throw new IllegalArgumentException(
+                        "Availability is only supported for creative spaces and equipment");
+        };
         }
 
-        Equipment equipment = findOwnedEquipment(resourceId, providerId);
+        @Transactional(readOnly = true)
+        public boolean isAvailableForBooking(
+                ResourceType resourceType,
+                UUID resourceId,
+                OffsetDateTime startTime,
+                OffsetDateTime endTime) {
 
-        if (!isEquipmentActive(equipment)) {
-            return false;
+        validateResourceType(resourceType);
+        validateResourceId(resourceId);
+        validateTimeRange(startTime, endTime);
+
+        return switch (resourceType) {
+                case CREATIVE_SPACE -> isCreativeSpaceAvailable(
+                        creativeSpaceRepository.findById(resourceId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Creative space not found: " + resourceId)),
+                        resourceId, startTime, endTime);
+
+                case EQUIPMENT -> isEquipmentAvailable(
+                        equipmentRepository.findById(resourceId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Equipment not found: " + resourceId)),
+                        resourceId, startTime, endTime);
+
+                default -> throw new IllegalArgumentException(
+                        "Availability is only supported for creative spaces and equipment");
+        };
+        }
+
+        private boolean isCreativeSpaceAvailable(
+                CreativeSpace space,
+                UUID resourceId,
+                OffsetDateTime startTime,
+                OffsetDateTime endTime) {
+
+        if (!isCreativeSpaceActive(space)
+                || !isWithinOperatingHours(
+                        space.getOperatingHours(), startTime, endTime)) {
+                return false;
         }
 
         List<ResourceAvailability> periods =
-                availabilityRepository
-                        .findOverlappingEquipmentAvailability(
-                                resourceId,
-                                startTime,
-                                endTime);
+                availabilityRepository.findOverlappingCreativeSpaceAvailability(
+                        resourceId, startTime, endTime);
+
+        return isCoveredByAvailablePeriods(periods, startTime, endTime)
+                && !hasBlockedPeriod(periods)
+                && !hasOverlappingCreativeSpaceMaintenance(
+                        resourceId, startTime, endTime);
+        }
+
+        private boolean isEquipmentAvailable(
+                Equipment equipment,
+                UUID resourceId,
+                OffsetDateTime startTime,
+                OffsetDateTime endTime) {
+
+        if (!isEquipmentActive(equipment)) {
+                return false;
+        }
+
+        List<ResourceAvailability> periods =
+                availabilityRepository.findOverlappingEquipmentAvailability(
+                        resourceId, startTime, endTime);
 
         return isCoveredByAvailablePeriods(periods, startTime, endTime)
                 && !hasBlockedPeriod(periods)
                 && !hasOverlappingEquipmentMaintenance(
-                        resourceId,
-                        startTime,
-                        endTime);
-    }
+                        resourceId, startTime, endTime);
+        }
 
     // =========================================================
     // RESOURCE OWNERSHIP
