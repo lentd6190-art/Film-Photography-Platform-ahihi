@@ -9,6 +9,7 @@ import com.lentd6190art.fpp.resource.service.CreativeSpaceService;
 import com.lentd6190art.fpp.resource.service.MaintenanceService;
 import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
 import com.lentd6190art.fpp.resource.service.ResourceService;
+import com.lentd6190art.fpp.resource.service.BookingCatalogService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +61,9 @@ class ResourceAvailabilityControllerTest {
 
     @MockitoBean
     private JwtService jwtService;
+
+    @MockitoBean
+    private BookingCatalogService bookingCatalogService;
 
     private static final OffsetDateTime START_TIME =
             OffsetDateTime.parse("2026-12-02T09:00:00+07:00");
