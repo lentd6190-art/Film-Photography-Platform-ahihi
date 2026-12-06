@@ -87,6 +87,16 @@ services:
   booking:
     build:
       context: ./services/booking
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres-db:5432/booking_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      RESOURCE_SERVICE_BASE_URL: http://resource:8080
+    depends_on:
+      postgres-db:
+        condition: service_healthy
     expose:
       - "8080"
     networks:
