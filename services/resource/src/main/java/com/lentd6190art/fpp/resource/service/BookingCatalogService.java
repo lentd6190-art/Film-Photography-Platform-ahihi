@@ -14,6 +14,7 @@ import com.lentd6190art.fpp.resource.repository.EquipmentRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
+import java.time.OffsetDateTime;
 
 @Service
 public class BookingCatalogService {
@@ -21,14 +22,18 @@ public class BookingCatalogService {
         private final CreativeSpaceRepository creativeSpaceRepository;
         private final EquipmentRepository equipmentRepository;
         private final ConsumableRepository consumableRepository;
+        private final ResourceAvailabilityService resourceAvailabilityService;
 
         public BookingCatalogService(
-                        CreativeSpaceRepository creativeSpaceRepository,
-                        EquipmentRepository equipmentRepository,
-                        ConsumableRepository consumableRepository) {
+                CreativeSpaceRepository creativeSpaceRepository,
+                EquipmentRepository equipmentRepository,
+                ConsumableRepository consumableRepository,
+                ResourceAvailabilityService resourceAvailabilityService)
+        {
                 this.creativeSpaceRepository = creativeSpaceRepository;
                 this.equipmentRepository = equipmentRepository;
                 this.consumableRepository = consumableRepository;
+                this.resourceAvailabilityService = resourceAvailabilityService;
         }
 
         /**
@@ -117,5 +122,18 @@ public class BookingCatalogService {
                                 BookingCatalogResponse.PricingUnit.UNIT,
                                 consumable.getStockQuantity(),
                                 consumable.getUnit());
+        }
+
+        public boolean checkAvailability(
+                ResourceType resourceType,
+                UUID resourceId,
+                OffsetDateTime startTime,
+                OffsetDateTime endTime)
+        {
+        return resourceAvailabilityService.isAvailableForBooking(
+                resourceType,
+                resourceId,
+                startTime,
+                endTime);
         }
 }

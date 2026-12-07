@@ -21,11 +21,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 
 @Service
 @Transactional(readOnly = true)
@@ -33,18 +39,21 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final BookingCatalogClient bookingCatalogClient;
+    private final EntityManager entityManager;
 
     public ReservationService(
             ReservationRepository reservationRepository,
-            BookingCatalogClient bookingCatalogClient) {
+            BookingCatalogClient bookingCatalogClient,
+            EntityManager entityManager) {
         this.reservationRepository = reservationRepository;
         this.bookingCatalogClient = bookingCatalogClient;
+        this.entityManager = entityManager;
     }
 
     @Transactional
     public ReservationResponse createReservation(
             ReservationCreateRequest request) {
-        UUID photographerId = getCurrentPhotographerId();
+                UUID photographerId = getCurrentPhotographerId();
 
         validateSchedule(request.startTime(), request.endTime());
 
@@ -87,6 +96,11 @@ public class ReservationService {
             resources.add(reservationResource);
         }
 
+        validateAvailabilityAndConflicts(
+                resources,
+                request.startTime(),
+                request.endTime(),
+                null);
         reservation.replaceResources(resources);
         reservation.recalculateTotalAmount();
 
@@ -158,6 +172,12 @@ public class ReservationService {
                     resourceRequest.quantity(),
                     catalogResource.unitPrice()));
         }
+
+        validateAvailabilityAndConflicts(
+                resources,
+                request.startTime(),
+                request.endTime(),
+                reservation.getId());
 
         reservation.updateSchedule(
                 request.startTime(),
@@ -303,4 +323,61 @@ public class ReservationService {
                 reservation.getCreatedAt(),
                 reservation.getUpdatedAt());
     }
+
+    private void validateAvailabilityAndConflicts(
+                List<ReservationResource> resources,
+                Instant startTime,
+                Instant endTime,
+                UUID excludedReservationId) {
+
+        List<ReservationResource> reusableResources = resources.stream()
+                .filter(resource ->
+                        resource.getResourceType() == ResourceType.CREATIVE_SPACE
+                        || resource.getResourceType() == ResourceType.EQUIPMENT)
+                .sorted(Comparator.comparing(resource ->
+                        resource.getResourceType().name() + ":" + resource.getResourceId()))
+                .toList();
+
+        // Acquire transaction-level locks in deterministic order.
+        for (ReservationResource resource : reusableResources) {
+                String lockKey = resource.getResourceType().name()
+                        + ":" + resource.getResourceId();
+
+                Query query = entityManager.createNativeQuery(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))");
+
+                query.setParameter("lockKey", lockKey);
+                query.getResultList();
+        }
+
+        OffsetDateTime start = OffsetDateTime.ofInstant(startTime, ZoneOffset.UTC);
+        OffsetDateTime end = OffsetDateTime.ofInstant(endTime, ZoneOffset.UTC);
+
+        for (ReservationResource resource : reusableResources) {
+
+                boolean available = bookingCatalogClient.checkAvailability(
+                        resource.getResourceType(),
+                        resource.getResourceId(),
+                        start,
+                        end);
+
+                if (!available) {
+                throw new ResourceUnavailableException(
+                        "Resource is unavailable for the requested time slot");
+                }
+
+                boolean conflict = reservationRepository.existsConflict(
+                        resource.getResourceId(),
+                        resource.getResourceType(),
+                        startTime,
+                        endTime,
+                        ReservationStatus.CANCELLED,
+                        excludedReservationId);
+
+                if (conflict) {
+                throw new ResourceUnavailableException(
+                        "Resource already has a reservation during the requested time slot");
+                }
+        }
+        }
 }

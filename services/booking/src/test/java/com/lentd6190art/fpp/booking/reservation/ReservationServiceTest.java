@@ -33,7 +33,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTest {
@@ -43,6 +47,12 @@ class ReservationServiceTest {
 
     @Mock
     private BookingCatalogClient bookingCatalogClient;
+
+    @Mock
+    private EntityManager entityManager;
+
+    @Mock
+    private Query nativeQuery;
 
     @InjectMocks
     private ReservationService reservationService;
@@ -58,6 +68,17 @@ class ReservationServiceTest {
                         photographerId.toString(),
                         null,
                         List.of(() -> "ROLE_PHOTOGRAPHER")));
+        lenient().when(entityManager.createNativeQuery(anyString()))
+                .thenReturn(nativeQuery);
+
+        lenient().when(nativeQuery.getResultList())
+                .thenReturn(List.of());
+
+        lenient().when(bookingCatalogClient.checkAvailability(
+                any(ResourceType.class),
+                any(UUID.class),
+                any(),
+                any())).thenReturn(true);
     }
 
     @AfterEach
@@ -737,6 +758,7 @@ class ReservationServiceTest {
 
         verify(bookingCatalogClient).getResource(ResourceType.CREATIVE_SPACE, newSpaceId);
         verify(bookingCatalogClient).getResource(ResourceType.EQUIPMENT, newEquipmentId);
+        verify(bookingCatalogClient, org.mockito.Mockito.times(2)).checkAvailability(any(), any(), any(), any());
         verifyNoMoreInteractions(bookingCatalogClient);
 
         verify(reservationRepository, never()).save(any(Reservation.class));
