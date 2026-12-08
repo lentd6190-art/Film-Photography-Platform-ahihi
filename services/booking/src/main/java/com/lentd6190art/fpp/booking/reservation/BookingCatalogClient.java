@@ -24,10 +24,9 @@ public class BookingCatalogClient {
         private final RestClient restClient;
 
         public BookingCatalogClient(
-                        RestClient.Builder restClientBuilder,
-                        @Value("${app.resource-service.base-url}") String baseUrl) {
+                @Value("${app.resource-service.base-url}") String baseUrl) {
 
-                this.restClient = restClientBuilder
+                this.restClient = RestClient.builder()
                                 .baseUrl(baseUrl)
                                 .build();
         }
