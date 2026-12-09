@@ -157,6 +157,15 @@ public class ResourceService {
                         throw new IllegalArgumentException("Rental price must not be negative");
                 }
 
+                Integer totalQuantity = attributes.totalQuantity() != null
+                        ? attributes.totalQuantity()
+                        : 1;
+
+                if (totalQuantity < 1) {
+                        throw new IllegalArgumentException(
+                                "Total equipment quantity must be at least 1");
+                }
+
                 // Build and persist equipment
                 Equipment entity = new Equipment();
                 entity.setProviderId(providerId);
@@ -168,6 +177,7 @@ public class ResourceService {
                 entity.setEquipmentCondition(condition);
                 entity.setStatus(status);
                 entity.setRentalPrice(rentalPrice);
+                entity.setTotalQuantity(totalQuantity);
 
                 Equipment saved = equipmentRepository.save(entity);
                 return toResourceResponse(saved);
@@ -433,6 +443,15 @@ public class ResourceService {
                                         "Rental price must not be negative");
                 }
 
+                Integer totalQuantity = attributes.totalQuantity() != null
+                        ? attributes.totalQuantity()
+                        : entity.getTotalQuantity();
+
+                if (totalQuantity < 1) {
+                throw new IllegalArgumentException(
+                        "Total equipment quantity must be at least 1");
+                }
+
                 entity.setName(request.name());
                 entity.setDescription(request.description());
                 entity.setCategory(attributes.category());
@@ -446,6 +465,7 @@ public class ResourceService {
                 entity.setEquipmentCondition(equipmentCondition);
                 entity.setStatus(status);
                 entity.setRentalPrice(rentalPrice);
+                entity.setTotalQuantity(totalQuantity);
 
                 Equipment updated = equipmentRepository.save(entity);
 
@@ -728,6 +748,7 @@ public class ResourceService {
                 attributes.put("model", entity.getModel());
                 attributes.put("equipmentCondition", entity.getEquipmentCondition());
                 attributes.put("rentalPrice", entity.getRentalPrice());
+                attributes.put("totalQuantity", entity.getTotalQuantity());
 
                 return new ResourceResponse(
                                 entity.getId(),

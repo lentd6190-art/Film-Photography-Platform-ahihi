@@ -8,6 +8,7 @@ import com.lentd6190art.fpp.booking.reservation.dto.ReservationUpdateRequest;
 import jakarta.validation.Valid;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -78,6 +79,28 @@ public class ReservationController {
 
         return ResponseEntity.ok(
                 reservationService.updateReservation(id, request));
+    }
+
+    /**
+     * Confirms a pending reservation and allocates its resources.
+     */
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<ReservationResponse> confirmReservation(
+            @PathVariable UUID id) {
+
+        return ResponseEntity.ok(
+                reservationService.confirmReservation(id));
+    }
+
+    /**
+     * Returns allocation history for a reservation.
+     */
+    @GetMapping("/{id}/allocations")
+    public ResponseEntity<List<ReservationAllocationResponse>> getReservationAllocations(
+            @PathVariable UUID id) {
+
+        return ResponseEntity.ok(
+                reservationService.getReservationAllocations(id));
     }
 
     /**

@@ -38,14 +38,17 @@ import jakarta.persistence.Query;
 public class ReservationService {
 
     private final ReservationRepository reservationRepository;
+    private final ResourceAllocationRepository resourceAllocationRepository;
     private final BookingCatalogClient bookingCatalogClient;
     private final EntityManager entityManager;
 
     public ReservationService(
             ReservationRepository reservationRepository,
+            ResourceAllocationRepository resourceAllocationRepository,
             BookingCatalogClient bookingCatalogClient,
             EntityManager entityManager) {
         this.reservationRepository = reservationRepository;
+        this.resourceAllocationRepository = resourceAllocationRepository;
         this.bookingCatalogClient = bookingCatalogClient;
         this.entityManager = entityManager;
     }
@@ -128,6 +131,24 @@ public class ReservationService {
         return toResponse(reservation);
     }
 
+    public List<ReservationAllocationResponse> getReservationAllocations(
+                UUID reservationId) {
+
+        UUID photographerId = getCurrentPhotographerId();
+
+        reservationRepository.findByIdAndPhotographerId(
+                reservationId,
+                photographerId
+        ).orElseThrow(() -> new ResourceNotFoundException(
+                "Reservation was not found"));
+
+        return resourceAllocationRepository
+                .findAllByReservationIdOrderByAllocatedAtDesc(reservationId)
+                .stream()
+                .map(ReservationAllocationResponse::from)
+                .toList();
+        }
+
     @Transactional
     public ReservationResponse updateReservation(
             UUID reservationId,
@@ -135,7 +156,7 @@ public class ReservationService {
         UUID photographerId = getCurrentPhotographerId();
 
         Reservation reservation = reservationRepository
-                .findByIdAndPhotographerId(reservationId, photographerId)
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Reservation was not found"));
 
@@ -190,12 +211,55 @@ public class ReservationService {
         return toResponse(reservation);
     }
 
-    @Transactional
-    public ReservationResponse cancelReservation(UUID reservationId) {
+        @Transactional
+        public ReservationResponse confirmReservation(UUID reservationId) {
         UUID photographerId = getCurrentPhotographerId();
 
         Reservation reservation = reservationRepository
-                .findByIdAndPhotographerId(reservationId, photographerId)
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Reservation was not found"));
+
+        if (reservation.getStatus() != ReservationStatus.PENDING) {
+                throw new IllegalStateException(
+                        "Only pending reservations can be confirmed");
+        }
+
+        validateAvailabilityAndConflicts(
+                reservation.getResources(),
+                reservation.getStartTime(),
+                reservation.getEndTime(),
+                reservation.getId());
+
+        List<ResourceAllocation> allocations = new ArrayList<>();
+
+        for (ReservationResource resource : reservation.getResources()) {
+                ResourceType type = resource.getResourceType();
+
+                if (type == ResourceType.CREATIVE_SPACE
+                        || type == ResourceType.EQUIPMENT) {
+
+                allocations.add(new ResourceAllocation(
+                        reservation.getId(),
+                        resource,
+                        reservation.getStartTime(),
+                        reservation.getEndTime()));
+                }
+        }
+
+        resourceAllocationRepository.saveAll(allocations);
+
+        reservation.changeStatus(ReservationStatus.CONFIRMED);
+
+        return toResponse(reservation);
+        }
+
+        @Transactional
+        public ReservationResponse cancelReservation(UUID reservationId) {
+        UUID photographerId = getCurrentPhotographerId();
+
+        Reservation reservation = reservationRepository
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Reservation was not found"));
 
@@ -203,14 +267,25 @@ public class ReservationService {
 
         if (currentStatus != ReservationStatus.PENDING
                 && currentStatus != ReservationStatus.CONFIRMED) {
-            throw new IllegalStateException(
-                    "Only pending or confirmed reservations can be cancelled");
+                throw new IllegalStateException(
+                        "Only pending or confirmed reservations can be cancelled");
+        }
+
+        if (currentStatus == ReservationStatus.CONFIRMED) {
+                List<ResourceAllocation> activeAllocations =
+                        resourceAllocationRepository.findAllByReservationIdAndStatus(
+                                reservation.getId(),
+                                AllocationStatus.ACTIVE);
+
+                activeAllocations.forEach(ResourceAllocation::release);
+
+                resourceAllocationRepository.saveAll(activeAllocations);
         }
 
         reservation.changeStatus(ReservationStatus.CANCELLED);
 
         return toResponse(reservation);
-    }
+        }
 
     private UUID getCurrentPhotographerId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -366,17 +441,59 @@ public class ReservationService {
                         "Resource is unavailable for the requested time slot");
                 }
 
+                if (resource.getResourceType() == ResourceType.CREATIVE_SPACE) {
+
                 boolean conflict = reservationRepository.existsConflict(
                         resource.getResourceId(),
-                        resource.getResourceType(),
+                        ResourceType.CREATIVE_SPACE,
                         startTime,
                         endTime,
-                        ReservationStatus.CANCELLED,
+                        List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
                         excludedReservationId);
 
                 if (conflict) {
-                throw new ResourceUnavailableException(
-                        "Resource already has a reservation during the requested time slot");
+                        throw new ResourceUnavailableException(
+                                "Creative space already has a reservation during the requested time slot");
+                }
+
+                } else if (resource.getResourceType() == ResourceType.EQUIPMENT) {
+
+                BookingCatalogResponse catalogResource =
+                        bookingCatalogClient.getResource(
+                                ResourceType.EQUIPMENT,
+                                resource.getResourceId());
+
+                if (catalogResource.availableQuantity() == null
+                        || catalogResource.availableQuantity() < 1) {
+                        throw new ResourceUnavailableException(
+                                "Equipment inventory capacity is invalid");
+                }
+
+                Long pendingQuantity =
+                        reservationRepository.sumPendingEquipmentQuantity(
+                                resource.getResourceId(),
+                                ResourceType.EQUIPMENT,
+                                startTime,
+                                endTime,
+                                ReservationStatus.PENDING,
+                                excludedReservationId);
+
+                Long activeQuantity =
+                        reservationRepository.sumActiveEquipmentAllocationQuantity(
+                                resource.getResourceId(),
+                                ResourceType.EQUIPMENT,
+                                startTime,
+                                endTime,
+                                AllocationStatus.ACTIVE,
+                                excludedReservationId);
+
+                long totalReserved = pendingQuantity + activeQuantity
+                        + resource.getQuantity();
+
+                if (totalReserved > catalogResource.availableQuantity()) {
+                        throw new ResourceUnavailableException(
+                                "Equipment capacity is insufficient for the requested time slot");
+                }
                 }
         }
         }

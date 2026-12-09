@@ -143,6 +143,51 @@ class ReservationControllerTest {
         verify(reservationService).getReservationById(RESERVATION_ID);
     }
 
+        @Test
+        void getReservationAllocations_shouldReturnAllocationHistory() throws Exception {
+        ReservationAllocationResponse activeAllocation =
+                new ReservationAllocationResponse(
+                        UUID.randomUUID(),
+                        RESERVATION_ID,
+                        RESERVATION_RESOURCE_ID,
+                        RESOURCE_ID,
+                        ResourceType.EQUIPMENT,
+                        2,
+                        START_TIME,
+                        END_TIME,
+                        AllocationStatus.ACTIVE,
+                        START_TIME,
+                        null);
+
+        ReservationAllocationResponse releasedAllocation =
+                new ReservationAllocationResponse(
+                        UUID.randomUUID(),
+                        RESERVATION_ID,
+                        RESERVATION_RESOURCE_ID,
+                        RESOURCE_ID,
+                        ResourceType.EQUIPMENT,
+                        2,
+                        START_TIME,
+                        END_TIME,
+                        AllocationStatus.RELEASED,
+                        START_TIME.minusSeconds(3600),
+                        START_TIME);
+
+        when(reservationService.getReservationAllocations(RESERVATION_ID))
+                .thenReturn(List.of(releasedAllocation, activeAllocation));
+
+        mockMvc.perform(get("/api/reservations/{id}/allocations", RESERVATION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].status").value("RELEASED"))
+                .andExpect(jsonPath("$[0].releasedAt").exists())
+                .andExpect(jsonPath("$[1].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[1].releasedAt").doesNotExist())
+                .andExpect(jsonPath("$[0].resourceId").value(RESOURCE_ID.toString()));
+
+        verify(reservationService).getReservationAllocations(RESERVATION_ID);
+        }
+
     @Test
     void updateReservation_shouldReturnUpdatedReservation() throws Exception {
         ReservationUpdateRequest request = createUpdateRequest();
@@ -164,6 +209,31 @@ class ReservationControllerTest {
                 eq(RESERVATION_ID),
                 any(ReservationUpdateRequest.class));
     }
+
+        @Test
+        void confirmReservation_shouldReturnConfirmedReservation() throws Exception {
+        ReservationResponse response = new ReservationResponse(
+                RESERVATION_ID,
+                PHOTOGRAPHER_ID,
+                ReservationStatus.CONFIRMED,
+                START_TIME,
+                END_TIME,
+                new BigDecimal("200000.00"),
+                "Test reservation",
+                List.of(createResourceResponse()),
+                START_TIME,
+                START_TIME);
+
+        when(reservationService.confirmReservation(RESERVATION_ID))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/reservations/{id}/confirm", RESERVATION_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(RESERVATION_ID.toString()))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
+        verify(reservationService).confirmReservation(RESERVATION_ID);
+        }
 
     @Test
     void cancelReservation_shouldReturnCancelledReservation() throws Exception {

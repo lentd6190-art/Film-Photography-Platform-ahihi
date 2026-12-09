@@ -97,7 +97,7 @@ public class BookingCatalogService {
                                 equipment.getDescription(),
                                 equipment.getRentalPrice(),
                                 BookingCatalogResponse.PricingUnit.BOOKING,
-                                1,
+                                equipment.getTotalQuantity(),
                                 null);
         }
 
