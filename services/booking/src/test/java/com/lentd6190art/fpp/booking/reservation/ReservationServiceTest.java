@@ -25,6 +25,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import jakarta.persistence.EntityManager;
@@ -44,6 +46,9 @@ class ReservationServiceTest {
 
     @Mock
     private ReservationRepository reservationRepository;
+
+    @Mock
+    private ResourceAllocationRepository resourceAllocationRepository;
 
     @Mock
     private BookingCatalogClient bookingCatalogClient;
@@ -143,7 +148,7 @@ class ReservationServiceTest {
         assertEquals(new BigDecimal("250000.00"), response.totalAmount());
         assertEquals(2, response.resources().size());
 
-        verify(bookingCatalogClient, times(2))
+        verify(bookingCatalogClient, times(3))
                 .getResource(any(ResourceType.class), any(UUID.class));
 
         verify(reservationRepository).save(any(Reservation.class));
@@ -270,7 +275,7 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Existing reservation");
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -310,7 +315,7 @@ class ReservationServiceTest {
 
         reservation.changeStatus(ReservationStatus.CONFIRMED);
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -384,6 +389,407 @@ class ReservationServiceTest {
         verifyNoInteractions(reservationRepository);
     }
 
+        @Test
+        void confirmReservation_shouldCreateActiveAllocationsAndConfirmReservation() {
+        UUID reservationId = UUID.randomUUID();
+        UUID creativeSpaceId = UUID.randomUUID();
+        UUID equipmentId = UUID.randomUUID();
+
+        Instant startTime = Instant.parse("2026-12-10T08:00:00Z");
+        Instant endTime = Instant.parse("2026-12-10T09:00:00Z");
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                startTime,
+                endTime,
+                "Test reservation");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+
+        ReservationResource creativeSpace = new ReservationResource(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                1,
+                new BigDecimal("100000"));
+
+        ReservationResource equipment = new ReservationResource(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                2,
+                new BigDecimal("50000"));
+
+        ReservationResource consumable = new ReservationResource(
+                UUID.randomUUID(),
+                ResourceType.CONSUMABLE,
+                1,
+                new BigDecimal("20000"));
+
+        reservation.addResource(creativeSpace);
+        reservation.addResource(equipment);
+        reservation.addResource(consumable);
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId))
+                .thenReturn(new BookingCatalogResponse(
+                        equipmentId,
+                        "EQUIPMENT",
+                        "Film Camera",
+                        "Test camera",
+                        new BigDecimal("50000"),
+                        "BOOKING",
+                        5,
+                        null));
+
+        when(reservationRepository.sumPendingEquipmentQuantity(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                startTime,
+                endTime,
+                ReservationStatus.PENDING,
+                reservationId))
+                .thenReturn(0L);
+
+        when(reservationRepository.sumActiveEquipmentAllocationQuantity(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                startTime,
+                endTime,
+                AllocationStatus.ACTIVE,
+                reservationId))
+                .thenReturn(0L);
+
+        when(resourceAllocationRepository.saveAll(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ReservationResponse response =
+                reservationService.confirmReservation(reservationId);
+
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+        assertEquals(ReservationStatus.CONFIRMED, response.status());
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<ResourceAllocation>> captor =
+                (org.mockito.ArgumentCaptor<List<ResourceAllocation>>) (org.mockito.ArgumentCaptor<?>)
+                        org.mockito.ArgumentCaptor.forClass(List.class);
+
+        verify(resourceAllocationRepository).saveAll(captor.capture());
+
+        List<ResourceAllocation> allocations = captor.getValue();
+
+        assertEquals(2, allocations.size());
+
+        assertTrue(allocations.stream().allMatch(
+                allocation -> allocation.getStatus() == AllocationStatus.ACTIVE));
+
+        assertTrue(allocations.stream().anyMatch(
+                allocation -> allocation.getResourceId().equals(creativeSpaceId)));
+
+        assertTrue(allocations.stream().anyMatch(
+                allocation -> allocation.getResourceId().equals(equipmentId)));
+
+        assertTrue(allocations.stream().allMatch(
+                allocation -> allocation.getStartTime().equals(startTime)
+                        && allocation.getEndTime().equals(endTime)));
+
+        verify(bookingCatalogClient).checkAvailability(
+                eq(ResourceType.CREATIVE_SPACE),
+                eq(creativeSpaceId),
+                any(),
+                any());
+
+        verify(bookingCatalogClient).checkAvailability(
+                eq(ResourceType.EQUIPMENT),
+                eq(equipmentId),
+                any(),
+                any());
+
+        verify(bookingCatalogClient, never()).checkAvailability(
+                eq(ResourceType.CONSUMABLE),
+                any(),
+                any(),
+                any());
+        }
+
+        @Test
+        void confirmReservation_shouldRejectAlreadyConfirmedReservation() {
+        UUID reservationId = UUID.randomUUID();
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"),
+                "Confirmed reservation");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+        reservation.changeStatus(ReservationStatus.CONFIRMED);
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> reservationService.confirmReservation(reservationId));
+
+        assertEquals(
+                "Only pending reservations can be confirmed",
+                exception.getMessage());
+
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+
+        verify(resourceAllocationRepository, never()).saveAll(any());
+        verifyNoInteractions(bookingCatalogClient);
+        }
+
+        @Test
+        void confirmReservation_shouldRejectCancelledReservation() {
+        UUID reservationId = UUID.randomUUID();
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"),
+                "Cancelled reservation");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+        reservation.changeStatus(ReservationStatus.CANCELLED);
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> reservationService.confirmReservation(reservationId));
+
+        assertEquals(
+                "Only pending reservations can be confirmed",
+                exception.getMessage());
+
+        assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
+
+        verify(resourceAllocationRepository, never()).saveAll(any());
+        verifyNoInteractions(bookingCatalogClient);
+        }
+
+
+        @Test
+        void confirmReservation_shouldRejectInsufficientEquipmentCapacity() {
+        UUID reservationId = UUID.randomUUID();
+        UUID equipmentId = UUID.randomUUID();
+
+        Instant startTime = Instant.parse("2026-12-10T08:00:00Z");
+        Instant endTime = Instant.parse("2026-12-10T09:00:00Z");
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                startTime,
+                endTime,
+                "Equipment capacity test");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+
+        reservation.addResource(new ReservationResource(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                2,
+                new BigDecimal("50000")));
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId))
+                .thenReturn(new BookingCatalogResponse(
+                        equipmentId,
+                        "EQUIPMENT",
+                        "Film Camera",
+                        "Test camera",
+                        new BigDecimal("50000"),
+                        "BOOKING",
+                        5,
+                        null));
+
+        when(reservationRepository.sumPendingEquipmentQuantity(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                startTime,
+                endTime,
+                ReservationStatus.PENDING,
+                reservationId))
+                .thenReturn(4L);
+
+        when(reservationRepository.sumActiveEquipmentAllocationQuantity(
+                equipmentId,
+                ResourceType.EQUIPMENT,
+                startTime,
+                endTime,
+                AllocationStatus.ACTIVE,
+                reservationId))
+                .thenReturn(0L);
+
+        ResourceUnavailableException exception = assertThrows(
+                ResourceUnavailableException.class,
+                () -> reservationService.confirmReservation(reservationId));
+
+        assertEquals(
+                "Equipment capacity is insufficient for the requested time slot",
+                exception.getMessage());
+
+        assertEquals(ReservationStatus.PENDING, reservation.getStatus());
+
+        verify(resourceAllocationRepository, never()).saveAll(any());
+        }
+
+        @Test
+        void confirmReservation_shouldRejectCreativeSpaceConflict() {
+        UUID reservationId = UUID.randomUUID();
+        UUID creativeSpaceId = UUID.randomUUID();
+
+        Instant startTime = Instant.parse("2026-12-10T08:00:00Z");
+        Instant endTime = Instant.parse("2026-12-10T09:00:00Z");
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                startTime,
+                endTime,
+                "Creative space conflict test");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+
+        reservation.addResource(new ReservationResource(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                1,
+                new BigDecimal("100000")));
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(reservationRepository.existsConflict(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                startTime,
+                endTime,
+                List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
+                reservationId))
+                .thenReturn(true);
+
+        ResourceUnavailableException exception = assertThrows(
+                ResourceUnavailableException.class,
+                () -> reservationService.confirmReservation(reservationId));
+
+        assertEquals(
+                "Creative space already has a reservation during the requested time slot",
+                exception.getMessage());
+
+        assertEquals(ReservationStatus.PENDING, reservation.getStatus());
+
+        verify(resourceAllocationRepository, never()).saveAll(any());
+
+        verify(reservationRepository).existsConflict(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                startTime,
+                endTime,
+                List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
+                reservationId);
+        }
+
+        @Test
+        void updateReservation_shouldRejectCreativeSpaceConflict() {
+        UUID reservationId = UUID.randomUUID();
+        UUID creativeSpaceId = UUID.randomUUID();
+
+        Instant oldStartTime = Instant.parse("2026-12-10T08:00:00Z");
+        Instant oldEndTime = Instant.parse("2026-12-10T09:00:00Z");
+
+        Instant newStartTime = Instant.parse("2026-12-10T10:00:00Z");
+        Instant newEndTime = Instant.parse("2026-12-10T11:00:00Z");
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                oldStartTime,
+                oldEndTime,
+                "Original notes");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.CREATIVE_SPACE,
+                creativeSpaceId))
+                .thenReturn(new BookingCatalogResponse(
+                        creativeSpaceId,
+                        "CREATIVE_SPACE",
+                        "Studio",
+                        "Studio description",
+                        new BigDecimal("100000"),
+                        "HOUR",
+                        1,
+                        null));
+
+        when(reservationRepository.existsConflict(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                newStartTime,
+                newEndTime,
+                List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
+                reservationId))
+                .thenReturn(true);
+
+        ReservationUpdateRequest request = new ReservationUpdateRequest(
+                newStartTime,
+                newEndTime,
+                "Updated notes",
+                List.of(new ReservationResourceRequest(
+                        creativeSpaceId,
+                        ResourceType.CREATIVE_SPACE,
+                        1)));
+
+        ResourceUnavailableException exception = assertThrows(
+                ResourceUnavailableException.class,
+                () -> reservationService.updateReservation(reservationId, request));
+
+        assertEquals(
+                "Creative space already has a reservation during the requested time slot",
+                exception.getMessage());
+
+        assertEquals(ReservationStatus.PENDING, reservation.getStatus());
+        assertEquals(oldStartTime, reservation.getStartTime());
+        assertEquals(oldEndTime, reservation.getEndTime());
+        assertEquals("Original notes", reservation.getNotes());
+        assertTrue(reservation.getResources().isEmpty());
+
+        verify(reservationRepository).existsConflict(
+                creativeSpaceId,
+                ResourceType.CREATIVE_SPACE,
+                newStartTime,
+                newEndTime,
+                List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
+                reservationId);
+
+        verify(reservationRepository, never()).save(any(Reservation.class));
+        }
+
+
     @Test
     void cancelReservation_shouldCancelPendingReservation() {
         UUID reservationId = UUID.randomUUID();
@@ -394,7 +800,7 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Pending reservation");
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -405,9 +811,10 @@ class ReservationServiceTest {
         assertEquals(photographerId, response.photographerId());
 
         verify(reservationRepository)
-                .findByIdAndPhotographerId(reservationId, photographerId);
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId);
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
+        verifyNoInteractions(resourceAllocationRepository);
     }
 
     @Test
@@ -419,10 +826,28 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T08:00:00Z"),
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Confirmed reservation");
+                ReflectionTestUtils.setField(reservation, "id", reservationId);
 
         reservation.changeStatus(ReservationStatus.CONFIRMED);
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        ReservationResource reservationResource = new ReservationResource(
+                UUID.randomUUID(),
+                ResourceType.CREATIVE_SPACE,
+                1,
+                new BigDecimal("100000"));
+
+        ResourceAllocation allocation = new ResourceAllocation(
+                reservationId,
+                reservationResource,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"));
+
+        when(resourceAllocationRepository.findAllByReservationIdAndStatus(
+                reservationId,
+                AllocationStatus.ACTIVE))
+                .thenReturn(List.of(allocation));
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -430,11 +855,19 @@ class ReservationServiceTest {
 
         assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
         assertEquals(ReservationStatus.CANCELLED, response.status());
+        assertEquals(AllocationStatus.RELEASED, allocation.getStatus());
+        assertNotNull(allocation.getReleasedAt());
 
         verify(reservationRepository)
-                .findByIdAndPhotographerId(reservationId, photographerId);
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId);
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
+        verify(resourceAllocationRepository)
+                .findAllByReservationIdAndStatus(
+                        reservationId,
+                        AllocationStatus.ACTIVE);
+        verify(resourceAllocationRepository)
+                .saveAll(List.of(allocation));
     }
 
     @Test
@@ -449,7 +882,7 @@ class ReservationServiceTest {
 
         reservation.changeStatus(ReservationStatus.CANCELLED);
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -460,7 +893,7 @@ class ReservationServiceTest {
         assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
 
         verify(reservationRepository)
-                .findByIdAndPhotographerId(reservationId, photographerId);
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId);
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
@@ -477,7 +910,7 @@ class ReservationServiceTest {
 
         reservation.changeStatus(ReservationStatus.COMPLETED);
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -488,7 +921,7 @@ class ReservationServiceTest {
         assertEquals(ReservationStatus.COMPLETED, reservation.getStatus());
 
         verify(reservationRepository)
-                .findByIdAndPhotographerId(reservationId, photographerId);
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId);
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
@@ -505,7 +938,7 @@ class ReservationServiceTest {
 
         reservation.changeStatus(ReservationStatus.REJECTED);
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -516,7 +949,7 @@ class ReservationServiceTest {
         assertEquals(ReservationStatus.REJECTED, reservation.getStatus());
 
         verify(reservationRepository)
-                .findByIdAndPhotographerId(reservationId, photographerId);
+                .findWithLockByIdAndPhotographerId(reservationId, photographerId);
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
@@ -610,7 +1043,7 @@ class ReservationServiceTest {
     void updateReservation_shouldRejectReservationOwnedByAnotherPhotographer() {
         UUID reservationId = UUID.randomUUID();
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.empty());
 
@@ -630,7 +1063,7 @@ class ReservationServiceTest {
                         reservationId,
                         request));
 
-        verify(reservationRepository).findByIdAndPhotographerId(
+        verify(reservationRepository).findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId);
 
@@ -687,7 +1120,7 @@ class ReservationServiceTest {
 
         reservation.recalculateTotalAmount();
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -752,12 +1185,13 @@ class ReservationServiceTest {
         assertEquals(new BigDecimal("50000"), response.resources().get(1).unitPrice());
         assertEquals(new BigDecimal("100000.00"), response.resources().get(1).subtotal());
 
-        verify(reservationRepository).findByIdAndPhotographerId(
+        verify(reservationRepository).findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId);
 
         verify(bookingCatalogClient).getResource(ResourceType.CREATIVE_SPACE, newSpaceId);
-        verify(bookingCatalogClient).getResource(ResourceType.EQUIPMENT, newEquipmentId);
+        verify(bookingCatalogClient, org.mockito.Mockito.times(2))
+                .getResource(ResourceType.EQUIPMENT, newEquipmentId);
         verify(bookingCatalogClient, org.mockito.Mockito.times(2)).checkAvailability(any(), any(), any(), any());
         verifyNoMoreInteractions(bookingCatalogClient);
 
@@ -786,7 +1220,7 @@ class ReservationServiceTest {
 
         reservation.recalculateTotalAmount();
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -812,7 +1246,7 @@ class ReservationServiceTest {
         assertEquals(1, reservation.getResources().size());
         assertEquals(oldResourceId, reservation.getResources().get(0).getResourceId());
 
-        verify(reservationRepository).findByIdAndPhotographerId(
+        verify(reservationRepository).findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId);
 
@@ -831,7 +1265,7 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Original notes");
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -883,7 +1317,7 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Original notes");
 
-        when(reservationRepository.findByIdAndPhotographerId(
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
                 photographerId)).thenReturn(java.util.Optional.of(reservation));
 
@@ -918,4 +1352,87 @@ class ReservationServiceTest {
         verifyNoMoreInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
+
+        @Test
+        void getReservationAllocations_shouldReturnAllocationHistory() {
+        UUID reservationId = UUID.randomUUID();
+        UUID resourceId = UUID.randomUUID();
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"),
+                "Reservation");
+
+        ReservationResource reservationResource = new ReservationResource(
+                resourceId,
+                ResourceType.CREATIVE_SPACE,
+                1,
+                new BigDecimal("100000"));
+
+        reservation.addResource(reservationResource);
+
+        ResourceAllocation activeAllocation = new ResourceAllocation(
+                reservationId,
+                reservationResource,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"));
+
+        ResourceAllocation releasedAllocation = new ResourceAllocation(
+                reservationId,
+                reservationResource,
+                Instant.parse("2026-12-11T08:00:00Z"),
+                Instant.parse("2026-12-11T09:00:00Z"));
+
+        releasedAllocation.release();
+
+        when(reservationRepository.findByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(resourceAllocationRepository
+                .findAllByReservationIdOrderByAllocatedAtDesc(reservationId))
+                .thenReturn(List.of(releasedAllocation, activeAllocation));
+
+        List<ReservationAllocationResponse> responses =
+                reservationService.getReservationAllocations(reservationId);
+
+        assertEquals(2, responses.size());
+
+        assertEquals(AllocationStatus.RELEASED, responses.get(0).status());
+        assertNotNull(responses.get(0).releasedAt());
+
+        assertEquals(AllocationStatus.ACTIVE, responses.get(1).status());
+        assertNull(responses.get(1).releasedAt());
+
+        assertEquals(reservationId, responses.get(0).reservationId());
+        assertEquals(resourceId, responses.get(0).resourceId());
+        assertEquals(ResourceType.CREATIVE_SPACE, responses.get(0).resourceType());
+
+        verify(reservationRepository)
+                .findByIdAndPhotographerId(reservationId, photographerId);
+
+        verify(resourceAllocationRepository)
+                .findAllByReservationIdOrderByAllocatedAtDesc(reservationId);
+        }
+
+        @Test
+        void getReservationAllocations_shouldRejectReservationOwnedByAnotherPhotographer() {
+        UUID reservationId = UUID.randomUUID();
+
+        when(reservationRepository.findByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> reservationService.getReservationAllocations(reservationId));
+
+        verify(reservationRepository)
+                .findByIdAndPhotographerId(reservationId, photographerId);
+
+        verifyNoInteractions(resourceAllocationRepository);
+        }
 }
