@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ServicePackageService;
+
 import com.lentd6190art.fpp.resource.dto.request.ResourceRequest;
 import com.lentd6190art.fpp.resource.dto.response.ResourceResponse;
 import com.lentd6190art.fpp.resource.model.enums.ResourceType;
@@ -221,4 +223,7 @@ class ResourceControllerTest {
                         .with(user("test-customer").roles("CUSTOMER")))
                 .andExpect(status().isForbidden());
     }
+
+    @MockitoBean
+    private ServicePackageService servicePackageService;
 }
