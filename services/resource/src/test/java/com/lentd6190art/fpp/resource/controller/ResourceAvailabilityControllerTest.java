@@ -1,6 +1,8 @@
 
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ServicePackageService;
+
 import com.lentd6190art.fpp.resource.config.JwtService;
 import com.lentd6190art.fpp.resource.dto.request.ResourceAvailabilityRequest;
 import com.lentd6190art.fpp.resource.dto.response.ResourceAvailabilityResponse;
@@ -354,4 +356,7 @@ class ResourceAvailabilityControllerTest {
                         .with(user("test-customer").roles("CUSTOMER")))
                 .andExpect(status().isForbidden());
     }
+
+    @MockitoBean
+    private ServicePackageService servicePackageService;
 }

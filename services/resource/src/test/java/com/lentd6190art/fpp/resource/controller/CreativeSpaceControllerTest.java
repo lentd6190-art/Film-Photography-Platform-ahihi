@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ServicePackageService;
+
 import tools.jackson.databind.ObjectMapper;
 import com.lentd6190art.fpp.resource.dto.CreativeSpaceRequest;
 import com.lentd6190art.fpp.resource.dto.CreativeSpaceResponse;
@@ -190,4 +192,7 @@ class CreativeSpaceControllerTest {
 
                 verifyNoInteractions(creativeSpaceService);
         }
+
+    @MockitoBean
+    private ServicePackageService servicePackageService;
 }

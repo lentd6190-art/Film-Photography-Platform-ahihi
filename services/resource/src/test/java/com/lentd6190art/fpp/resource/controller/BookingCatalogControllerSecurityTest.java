@@ -1,6 +1,8 @@
 
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ServicePackageService;
+
 import com.lentd6190art.fpp.resource.dto.response.BookingCatalogResponse;
 import com.lentd6190art.fpp.resource.model.enums.ResourceType;
 import com.lentd6190art.fpp.resource.service.BookingCatalogService;
@@ -202,4 +204,7 @@ class BookingCatalogControllerSecurityTest {
                 .signWith(secretKey)
                 .compact();
     }
+
+    @MockitoBean
+    private ServicePackageService servicePackageService;
 }
