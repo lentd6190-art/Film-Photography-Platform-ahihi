@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/discovery_service.dart';
+import '../models/creative_space.dart';
 
 class DiscoveryScreen extends StatefulWidget {
   const DiscoveryScreen({super.key});
@@ -13,7 +14,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
   final DiscoveryService _discoveryService = DiscoveryService();
 
-  List<Map<String, dynamic>> _spaces = [];
+  List<CreativeSpace> _spaces = [];
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -51,11 +52,12 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     }
   }
 
-  List<Map<String, dynamic>> get _filteredSpaces {
+
+  List<CreativeSpace> get _filteredSpaces {
     return _spaces.where((space) {
-      final name = space['name']!.toLowerCase();
-      final type = space['type']!.toLowerCase();
-      final location = space['location']!.toLowerCase();
+      final name = space.name.toLowerCase();
+      final type = (space.spaceType ?? '').toLowerCase();
+      final location = space.address.toLowerCase();
       final query = _searchQuery.toLowerCase();
 
       final matchesSearch = name.contains(query) ||
@@ -63,25 +65,25 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
           location.contains(query);
 
       final matchesLocation = _selectedLocation == null ||
-        space['location'] == _selectedLocation;
+          space.address == _selectedLocation;
 
-      final price = space['price'] as int;
-
-      final matchesPrice = _maxPrice == null || price <= _maxPrice!;
+      final matchesPrice = _maxPrice == null ||
+          space.hourlyPrice <= _maxPrice!;
 
       final matchesStyle = _selectedStyle == null ||
-        space['style'] == _selectedStyle;
+          space.artisticStyle == _selectedStyle;
 
       final matchesCapacity = _minCapacity == null ||
-        space['capacity'] >= _minCapacity!;
+          space.capacity >= _minCapacity!;
 
       return matchesSearch &&
-        matchesLocation &&
-        matchesPrice &&
-        matchesStyle &&
-        matchesCapacity;
+          matchesLocation &&
+          matchesPrice &&
+          matchesStyle &&
+          matchesCapacity;
     }).toList();
   }
+
 
     void _showMoreFilters() {
         showModalBottomSheet(
@@ -186,9 +188,11 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
     void _showStyleFilter() {
       final styles = _spaces
-          .map((space) => space['style'] as String)
-          .toSet()
-          .toList();
+        .map((space) => space.artisticStyle)
+        .whereType<String>()
+        .where((style) => style.isNotEmpty)
+        .toSet()
+        .toList();
 
       showModalBottomSheet(
         context: context,
@@ -294,9 +298,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 }
     void _showLocationFilter() {
     final locations = _spaces
-        .map((space) => space['location']!)
-        .toSet()
-        .toList();
+    .map((space) => space.address)
+    .where((location) => location.isNotEmpty)
+    .toSet()
+    .toList();
 
     showModalBottomSheet(
      context: context,
@@ -710,7 +715,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      space['name']?.toString() ?? 'Unnamed space',
+                                      space.name.isNotEmpty ? space.name : 'Unnamed space',
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
@@ -719,7 +724,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      space['type']?.toString() ?? 'Creative Space',
+                                      space.spaceType ?? 'Creative Space',
                                       style: const TextStyle(
                                         fontSize: 13,
                                         color: Color(0xFF795548),
@@ -737,7 +742,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                                         const SizedBox(width: 4),
                                         Expanded(
                                           child: Text(
-                                            space['location']?.toString() ?? 'Unknown location',
+                                            space.address.isNotEmpty ? space.address : 'Unknown location',
                                             style: const TextStyle(
                                               fontSize: 13,
                                               color: Color(0xFF8A7565),
