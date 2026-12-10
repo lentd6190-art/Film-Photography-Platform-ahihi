@@ -34,6 +34,15 @@ public class Reservation {
     @Column(name = "user_id", nullable = false)
     private UUID photographerId;
 
+    @Column(name = "service_package_id")
+    private UUID servicePackageId;
+
+    @Column(name = "service_package_name", length = 200)
+    private String servicePackageName;
+
+    @Column(name = "service_package_price", precision = 12, scale = 2)
+    private BigDecimal servicePackagePrice;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private ReservationStatus status;
@@ -135,7 +144,27 @@ public class Reservation {
         newResources.forEach(this::addResource);
     }
 
+    public void selectServicePackage(
+            UUID packageId,
+            String packageName,
+            BigDecimal packagePrice) {
+
+        if (packageId == null || packageName == null || packageName.isBlank()
+                || packagePrice == null
+                || packagePrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Invalid service package snapshot");
+        }
+
+        this.servicePackageId = packageId;
+        this.servicePackageName = packageName;
+        this.servicePackagePrice = packagePrice;
+    }
+
     public void recalculateTotalAmount() {
+        if (servicePackageId != null) {
+            totalAmount = servicePackagePrice.setScale(2, RoundingMode.HALF_UP);
+            return;
+        }
         Duration duration = Duration.between(startTime, endTime);
 
         BigDecimal durationInHours = BigDecimal.valueOf(duration.getSeconds())
@@ -183,6 +212,18 @@ public class Reservation {
 
     public UUID getPhotographerId() {
         return photographerId;
+    }
+
+    public UUID getServicePackageId() {
+        return servicePackageId;
+    }
+
+    public String getServicePackageName() {
+        return servicePackageName;
+    }
+
+    public BigDecimal getServicePackagePrice() {
+        return servicePackagePrice;
     }
 
     public ReservationStatus getStatus() {

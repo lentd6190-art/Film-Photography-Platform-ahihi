@@ -4,6 +4,8 @@ package com.lentd6190art.fpp.booking.reservation;
 import com.lentd6190art.fpp.booking.exception.ResourceNotFoundException;
 import com.lentd6190art.fpp.booking.exception.ResourceUnavailableException;
 import com.lentd6190art.fpp.booking.reservation.dto.BookingCatalogResponse;
+import com.lentd6190art.fpp.booking.reservation.dto.BookingServicePackageResponse;
+import com.lentd6190art.fpp.booking.reservation.dto.BookingPackageResourceResponse;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationCreateRequest;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationResourceRequest;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationResponse;
@@ -56,9 +58,22 @@ public class ReservationService {
     @Transactional
     public ReservationResponse createReservation(
             ReservationCreateRequest request) {
-                UUID photographerId = getCurrentPhotographerId();
 
+        if (request == null) {
+            throw new IllegalArgumentException("Reservation request is required");
+        }
+
+        UUID photographerId = getCurrentPhotographerId();
         validateSchedule(request.startTime(), request.endTime());
+
+        boolean hasPackage = request.servicePackageId() != null;
+        boolean hasIndividualResources =
+                request.resources() != null && !request.resources().isEmpty();
+
+        if (hasPackage == hasIndividualResources) {
+            throw new IllegalArgumentException(
+                    "Select exactly one service package or a non-empty resource list");
+        }
 
         Reservation reservation = new Reservation(
                 photographerId,
@@ -67,36 +82,45 @@ public class ReservationService {
                 request.notes());
 
         List<ReservationResource> resources = new ArrayList<>();
-
         Set<String> requestedResources = new HashSet<>();
 
-        for (ReservationResourceRequest resourceRequest : request.resources()) {
+        if (hasPackage) {
+            BookingServicePackageResponse servicePackage =
+                    bookingCatalogClient.getServicePackage(request.servicePackageId());
 
-            String resourceKey = resourceRequest.resourceType()
-                    + ":" + resourceRequest.resourceId();
+            validateServicePackageCatalog(request.servicePackageId(), servicePackage);
 
-            if (!requestedResources.add(resourceKey)) {
-                throw new IllegalArgumentException(
-                        "Duplicate resource in reservation request");
+            reservation.selectServicePackage(
+                    servicePackage.id(),
+                    servicePackage.name(),
+                    servicePackage.basePrice());
+
+            for (BookingPackageResourceResponse packageResource : servicePackage.resources()) {
+                if (packageResource == null) {
+                    throw new ResourceUnavailableException(
+                            "Service package contains an invalid resource");
+                }
+
+                if (!Boolean.TRUE.equals(packageResource.required())) {
+                    continue;
+                }
+
+                ReservationResourceRequest resourceRequest =
+                        new ReservationResourceRequest(
+                                packageResource.resourceId(),
+                                packageResource.resourceType(),
+                                packageResource.quantity());
+
+                resources.add(buildReservationResource(
+                        resourceRequest,
+                        requestedResources));
             }
-
-            validateSupportedResourceType(resourceRequest.resourceType());
-
-            BookingCatalogResponse catalogResource = bookingCatalogClient.getResource(
-                    resourceRequest.resourceType(),
-                    resourceRequest.resourceId());
-
-            validateCatalogResource(
-                    resourceRequest,
-                    catalogResource);
-
-            ReservationResource reservationResource = new ReservationResource(
-                    catalogResource.id(),
-                    resourceRequest.resourceType(),
-                    resourceRequest.quantity(),
-                    catalogResource.unitPrice());
-
-            resources.add(reservationResource);
+        } else {
+            for (ReservationResourceRequest resourceRequest : request.resources()) {
+                resources.add(buildReservationResource(
+                        resourceRequest,
+                        requestedResources));
+            }
         }
 
         validateAvailabilityAndConflicts(
@@ -104,6 +128,7 @@ public class ReservationService {
                 request.startTime(),
                 request.endTime(),
                 null);
+
         reservation.replaceResources(resources);
         reservation.recalculateTotalAmount();
 
@@ -112,6 +137,64 @@ public class ReservationService {
         return toResponse(savedReservation);
     }
 
+    private void validateServicePackageCatalog(
+            UUID requestedPackageId,
+            BookingServicePackageResponse servicePackage) {
+
+        if (servicePackage == null
+                || servicePackage.id() == null
+                || !requestedPackageId.equals(servicePackage.id())) {
+            throw new ResourceNotFoundException(
+                    "Requested service package was not found");
+        }
+
+        if (servicePackage.name() == null
+                || servicePackage.name().isBlank()
+                || servicePackage.basePrice() == null
+                || servicePackage.basePrice().compareTo(BigDecimal.ZERO) < 0
+                || servicePackage.durationMinutes() == null
+                || servicePackage.durationMinutes() <= 0
+                || servicePackage.resources() == null) {
+            throw new ResourceUnavailableException(
+                    "Service package configuration is invalid");
+        }
+    }
+
+    private ReservationResource buildReservationResource(
+            ReservationResourceRequest resourceRequest,
+            Set<String> requestedResources) {
+
+        if (resourceRequest == null
+                || resourceRequest.resourceId() == null
+                || resourceRequest.resourceType() == null
+                || resourceRequest.quantity() == null
+                || resourceRequest.quantity() <= 0) {
+            throw new IllegalArgumentException(
+                    "Resource ID, type and positive quantity are required");
+        }
+
+        String resourceKey = resourceRequest.resourceType()
+                + ":" + resourceRequest.resourceId();
+
+        if (!requestedResources.add(resourceKey)) {
+            throw new IllegalArgumentException(
+                    "Duplicate resource in reservation request");
+        }
+
+        validateSupportedResourceType(resourceRequest.resourceType());
+
+        BookingCatalogResponse catalogResource = bookingCatalogClient.getResource(
+                resourceRequest.resourceType(),
+                resourceRequest.resourceId());
+
+        validateCatalogResource(resourceRequest, catalogResource);
+
+        return new ReservationResource(
+                catalogResource.id(),
+                resourceRequest.resourceType(),
+                resourceRequest.quantity(),
+                catalogResource.unitPrice());
+    }
     public Page<ReservationResponse> getMyReservations(Pageable pageable) {
         UUID photographerId = getCurrentPhotographerId();
 
@@ -166,6 +249,46 @@ public class ReservationService {
         }
 
         validateSchedule(request.startTime(), request.endTime());
+        if (reservation.getServicePackageId() != null) {
+            Set<String> existingResourceKeys = new HashSet<>();
+
+            for (ReservationResource resource : reservation.getResources()) {
+                existingResourceKeys.add(
+                        resource.getResourceType() + ":"
+                                + resource.getResourceId() + ":"
+                                + resource.getQuantity());
+            }
+
+            Set<String> requestedResourceKeys = new HashSet<>();
+
+            for (ReservationResourceRequest resource : request.resources()) {
+                requestedResourceKeys.add(
+                        resource.resourceType() + ":"
+                                + resource.resourceId() + ":"
+                                + resource.quantity());
+            }
+
+            if (requestedResourceKeys.size() != request.resources().size()
+                    || !existingResourceKeys.equals(requestedResourceKeys)) {
+                throw new IllegalArgumentException(
+                        "Resources included in a service package reservation cannot be changed");
+            }
+
+            validateAvailabilityAndConflicts(
+                    reservation.getResources(),
+                    request.startTime(),
+                    request.endTime(),
+                    reservation.getId());
+
+            reservation.updateSchedule(
+                    request.startTime(),
+                    request.endTime(),
+                    request.notes());
+
+            reservation.recalculateTotalAmount();
+
+            return toResponse(reservation);
+        }
 
         List<ReservationResource> resources = new ArrayList<>();
         Set<String> requestedResources = new HashSet<>();
@@ -237,7 +360,8 @@ public class ReservationService {
                 ResourceType type = resource.getResourceType();
 
                 if (type == ResourceType.CREATIVE_SPACE
-                        || type == ResourceType.EQUIPMENT) {
+                        || type == ResourceType.EQUIPMENT
+                        || type == ResourceType.CONSUMABLE) {
 
                 allocations.add(new ResourceAllocation(
                         reservation.getId(),
@@ -396,83 +520,92 @@ public class ReservationService {
                 reservation.getNotes(),
                 resourceResponses,
                 reservation.getCreatedAt(),
-                reservation.getUpdatedAt());
+                reservation.getUpdatedAt(),
+                reservation.getServicePackageId(),
+                reservation.getServicePackageName(),
+                reservation.getServicePackagePrice());
     }
 
     private void validateAvailabilityAndConflicts(
-                List<ReservationResource> resources,
-                Instant startTime,
-                Instant endTime,
-                UUID excludedReservationId) {
+            List<ReservationResource> resources,
+            Instant startTime,
+            Instant endTime,
+            UUID excludedReservationId) {
 
-        List<ReservationResource> reusableResources = resources.stream()
-                .filter(resource ->
-                        resource.getResourceType() == ResourceType.CREATIVE_SPACE
-                        || resource.getResourceType() == ResourceType.EQUIPMENT)
+        List<ReservationResource> lockedResources = resources.stream()
                 .sorted(Comparator.comparing(resource ->
-                        resource.getResourceType().name() + ":" + resource.getResourceId()))
+                        resource.getResourceType().name() + ":"
+                                + resource.getResourceId()))
                 .toList();
 
         // Acquire transaction-level locks in deterministic order.
-        for (ReservationResource resource : reusableResources) {
-                String lockKey = resource.getResourceType().name()
-                        + ":" + resource.getResourceId();
+        for (ReservationResource resource : lockedResources) {
+            String lockKey = resource.getResourceType().name()
+                    + ":" + resource.getResourceId();
 
-                Query query = entityManager.createNativeQuery(
-                        "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))");
+            Query query = entityManager.createNativeQuery(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))");
 
-                query.setParameter("lockKey", lockKey);
-                query.getResultList();
+            query.setParameter("lockKey", lockKey);
+            query.getResultList();
         }
 
         OffsetDateTime start = OffsetDateTime.ofInstant(startTime, ZoneOffset.UTC);
         OffsetDateTime end = OffsetDateTime.ofInstant(endTime, ZoneOffset.UTC);
 
-        for (ReservationResource resource : reusableResources) {
+        for (ReservationResource resource : lockedResources) {
+            ResourceType type = resource.getResourceType();
+            UUID resourceId = resource.getResourceId();
+
+            // Consumables are inventory-based, not time-slot availability resources.
+            if (type == ResourceType.CREATIVE_SPACE
+                    || type == ResourceType.EQUIPMENT) {
 
                 boolean available = bookingCatalogClient.checkAvailability(
-                        resource.getResourceType(),
-                        resource.getResourceId(),
+                        type,
+                        resourceId,
                         start,
                         end);
 
                 if (!available) {
-                throw new ResourceUnavailableException(
-                        "Resource is unavailable for the requested time slot");
+                    throw new ResourceUnavailableException(
+                            "Resource is unavailable for the requested time slot");
                 }
+            }
 
-                if (resource.getResourceType() == ResourceType.CREATIVE_SPACE) {
-
+            if (type == ResourceType.CREATIVE_SPACE) {
                 boolean conflict = reservationRepository.existsConflict(
-                        resource.getResourceId(),
+                        resourceId,
                         ResourceType.CREATIVE_SPACE,
                         startTime,
                         endTime,
-                        List.of(ReservationStatus.PENDING, ReservationStatus.CONFIRMED),
+                        List.of(
+                                ReservationStatus.PENDING,
+                                ReservationStatus.CONFIRMED),
                         excludedReservationId);
 
                 if (conflict) {
-                        throw new ResourceUnavailableException(
-                                "Creative space already has a reservation during the requested time slot");
+                    throw new ResourceUnavailableException(
+                            "Creative space already has a reservation during the requested time slot");
                 }
 
-                } else if (resource.getResourceType() == ResourceType.EQUIPMENT) {
+            } else if (type == ResourceType.EQUIPMENT
+                    || type == ResourceType.CONSUMABLE) {
 
                 BookingCatalogResponse catalogResource =
-                        bookingCatalogClient.getResource(
-                                ResourceType.EQUIPMENT,
-                                resource.getResourceId());
+                        bookingCatalogClient.getResource(type, resourceId);
 
-                if (catalogResource.availableQuantity() == null
-                        || catalogResource.availableQuantity() < 1) {
-                        throw new ResourceUnavailableException(
-                                "Equipment inventory capacity is invalid");
+                Integer availableQuantity = catalogResource.availableQuantity();
+
+                if (availableQuantity == null || availableQuantity < 0) {
+                    throw new ResourceUnavailableException(
+                            "Resource inventory capacity is invalid");
                 }
 
                 Long pendingQuantity =
                         reservationRepository.sumPendingEquipmentQuantity(
-                                resource.getResourceId(),
-                                ResourceType.EQUIPMENT,
+                                resourceId,
+                                type,
                                 startTime,
                                 endTime,
                                 ReservationStatus.PENDING,
@@ -480,21 +613,28 @@ public class ReservationService {
 
                 Long activeQuantity =
                         reservationRepository.sumActiveEquipmentAllocationQuantity(
-                                resource.getResourceId(),
-                                ResourceType.EQUIPMENT,
+                                resourceId,
+                                type,
                                 startTime,
                                 endTime,
                                 AllocationStatus.ACTIVE,
                                 excludedReservationId);
 
-                long totalReserved = pendingQuantity + activeQuantity
+                long totalReserved = pendingQuantity
+                        + activeQuantity
                         + resource.getQuantity();
 
-                if (totalReserved > catalogResource.availableQuantity()) {
-                        throw new ResourceUnavailableException(
-                                "Equipment capacity is insufficient for the requested time slot");
+                if (totalReserved > availableQuantity) {
+                    throw new ResourceUnavailableException(
+                            type == ResourceType.CONSUMABLE
+                                    ? "Consumable stock is insufficient for the requested reservation"
+                                    : "Equipment capacity is insufficient for the requested time slot");
                 }
-                }
+
+            } else {
+                throw new IllegalArgumentException(
+                        "Unsupported reservation resource type: " + type);
+            }
         }
-        }
+    }
 }
