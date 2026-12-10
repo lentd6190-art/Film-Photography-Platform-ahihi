@@ -1,8 +1,14 @@
+
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
+
 import '../services/auth_service.dart';
 
 class LoginFormPanel extends StatefulWidget {
-  const LoginFormPanel({super.key, required this.authService});
+  const LoginFormPanel({
+    super.key,
+    required this.authService,
+  });
 
   final AuthService authService;
 
@@ -11,53 +17,133 @@ class LoginFormPanel extends StatefulWidget {
 }
 
 class _LoginFormPanelState extends State<LoginFormPanel> {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
+  static const Color darkBrown = Color(0xFF49352B);
+  static const Color orange = Color(0xFFFF6500);
+  static const Color muted = Color(0xFF8A8178);
+
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
 
   bool _isLoading = false;
-  Future<void> _handleLogin() async {
-  final email = _emailController.text.trim();
-  final password = _passwordController.text;
+  bool _obscurePassword = true;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng nhập email và mật khẩu')),
-      );
+      _showMessage('Vui lòng nhập email và mật khẩu.');
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      await widget.authService.login(
+      final loginData = await widget.authService.login(
         email: email,
         password: password,
       );
 
+      final accessToken = loginData['accessToken'] as String;
+
+      final roles = widget.authService.getRolesFromAccessToken(
+        accessToken,
+      );
+
       if (!mounted) return;
 
-      Navigator.pushReplacementNamed(context, '/discovery');
+      if (roles.contains('PHOTOGRAPHER')) {
+        _showMessage('Đăng nhập thành công!');
+
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/discovery',
+          (route) => false,
+        );
+        return;
+      }
+
+      await widget.authService.logout();
+
+      if (!mounted) return;
+
+      if (roles.isEmpty) {
+        _showMessage('Tài khoản chưa được cấp Role.');
+      } else {
+        _showMessage(
+          'Ứng dụng mobile hiện chưa hỗ trợ Role: ${roles.join(', ')}',
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đăng nhập thất bại: $e')),
-      );
+      String message = 'Đăng nhập thất bại. Vui lòng thử lại.';
+
+      if (e is DioException) {
+        final data = e.response?.data;
+
+        if (data is String && data.isNotEmpty) {
+          message = data;
+        } else if (data is Map) {
+          message = data['message']?.toString() ??
+              data['error']?.toString() ??
+              message;
+        } else if (e.response == null) {
+          message = 'Không thể kết nối đến Gateway.';
+        }
+      } else if (e is FormatException) {
+        message = 'Không thể xác định quyền tài khoản.';
+        await widget.authService.logout();
+      }
+
+      _showMessage(message);
     } finally {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
       }
     }
   }
-  
 
-  static const Color darkBrown = Color(0xFF49352B);
-  static const Color orange = Color(0xFFFF6500);
-  static const Color muted = Color(0xFF8A8178);
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  InputDecoration _inputDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(
+        fontSize: 13,
+        color: Color(0xFFAAA39B),
+      ),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 14,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE3DED8)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFE3DED8)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: orange, width: 1.3),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +151,6 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Badge
         Align(
           alignment: Alignment.centerLeft,
           child: Container(
@@ -88,9 +173,7 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             ),
           ),
         ),
-
         const SizedBox(height: 16),
-
         const Text(
           'Đăng nhập',
           style: TextStyle(
@@ -99,9 +182,7 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             color: darkBrown,
           ),
         ),
-
         const SizedBox(height: 10),
-
         const Text(
           'Đăng nhập để tiếp tục khám phá Film Photography Platform.',
           style: TextStyle(
@@ -110,10 +191,7 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             height: 1.6,
           ),
         ),
-
         const SizedBox(height: 30),
-
-        // Email
         const Text(
           'Email',
           style: TextStyle(
@@ -122,18 +200,13 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             color: darkBrown,
           ),
         ),
-
         const SizedBox(height: 8),
-
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
           decoration: _inputDecoration('Nhập email của bạn'),
         ),
-
         const SizedBox(height: 20),
-
-        // Password
         const Text(
           'Mật khẩu',
           style: TextStyle(
@@ -142,22 +215,31 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             color: darkBrown,
           ),
         ),
-
         const SizedBox(height: 8),
-
         TextField(
           controller: _passwordController,
-          obscureText: true,
-          decoration: _inputDecoration('Nhập mật khẩu'),
+          obscureText: _obscurePassword,
+          decoration: _inputDecoration('Nhập mật khẩu').copyWith(
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_off
+                    : Icons.visibility,
+              ),
+              onPressed: () {
+                setState(() {
+                  _obscurePassword = !_obscurePassword;
+                });
+              },
+            ),
+          ),
+          onSubmitted: (_) => _login(),
         ),
-
         const SizedBox(height: 24),
-
-        // Login button
         SizedBox(
           height: 48,
           child: FilledButton(
-            onPressed: _isLoading ? null : _handleLogin,
+            onPressed: _isLoading ? null : _login,
             style: FilledButton.styleFrom(
               backgroundColor: orange,
               foregroundColor: Colors.white,
@@ -166,45 +248,25 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: const Text(
-              'Đăng nhập',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: _isLoading
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Đăng nhập',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
           ),
         ),
-
-        const SizedBox(height: 18),
-
-        // Guest
-        SizedBox(
-          height: 46,
-          child: OutlinedButton(
-            onPressed: () {
-              Navigator.pushNamed(context, '/discovery');
-            },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: darkBrown,
-              side: const BorderSide(color: Color(0xFFE6DED5)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              'Khám phá với tư cách khách',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-
         const SizedBox(height: 22),
-
-        // Forgot password and register
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -244,12 +306,10 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
             ),
           ],
         ),
-
         const SizedBox(height: 20),
-
         const Center(
           child: Text(
-            'Film Photography Platform  ·  Capture moments, keep stories.',
+            'Film Photography Platform · Capture moments, keep stories.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,
@@ -259,39 +319,5 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
         ),
       ],
     );
-  }
-
-  InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(
-        fontSize: 13,
-        color: Color(0xFFAAA39B),
-      ),
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 14,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE3DED8)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE3DED8)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: orange, width: 1.3),
-      ),
-    );
-  }
-  @override
-    void dispose() {
-      _emailController.dispose();
-      _passwordController.dispose();
-      super.dispose();
   }
 }
