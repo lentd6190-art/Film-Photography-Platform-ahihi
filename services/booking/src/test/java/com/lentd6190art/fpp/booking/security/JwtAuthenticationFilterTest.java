@@ -101,6 +101,54 @@ class JwtAuthenticationFilterTest {
         }
 
         @Test
+        void doFilter_shouldAttachProviderDetails_whenProviderIdClaimIsValid()
+                throws Exception {
+
+        UUID providerId = UUID.randomUUID();
+
+        String token = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .claim("roles", List.of("SERVICE_PROVIDER"))
+                .claim("providerId", providerId.toString())
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(testSecretKey)
+                .compact();
+
+        executeFilter(token);
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.getDetails())
+                .isInstanceOf(ProviderAuthenticationDetails.class);
+
+        ProviderAuthenticationDetails details =
+                (ProviderAuthenticationDetails) authentication.getDetails();
+
+        assertThat(details.providerId()).isEqualTo(providerId);
+        }
+
+        @Test
+        void doFilter_shouldNotAttachProviderDetails_whenPhotographerHasNoProviderId()
+                throws Exception {
+
+        String token = createToken(
+                UUID.randomUUID().toString(),
+                List.of("PHOTOGRAPHER"),
+                testSecretKey);
+
+        executeFilter(token);
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.getDetails()).isNull();
+        }
+
+        @Test
         void doFilter_shouldNotAuthenticate_whenSubjectIsMissing()
                         throws Exception {
 

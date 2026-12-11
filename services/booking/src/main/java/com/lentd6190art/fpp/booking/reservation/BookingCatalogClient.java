@@ -4,6 +4,8 @@ import com.lentd6190art.fpp.booking.exception.ResourceNotFoundException;
 import com.lentd6190art.fpp.booking.exception.ResourceUnavailableException;
 import com.lentd6190art.fpp.booking.reservation.dto.BookingCatalogResponse;
 import com.lentd6190art.fpp.booking.reservation.dto.BookingServicePackageResponse;
+import com.lentd6190art.fpp.booking.reservation.dto.ResourceOwnershipValidationRequest;
+
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.client.RestClient;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -143,4 +146,41 @@ public class BookingCatalogClient {
 
         return authorizationHeader;
     }
+
+    public void validateResourceOwnership(
+                ResourceOwnershipValidationRequest request) {
+
+        if (request == null
+                || request.resources() == null
+                || request.resources().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "At least one resource is required for ownership validation");
+        }
+
+        restClient.post()
+                .uri("/api/internal/resource-ownership/validate")
+                .header(HttpHeaders.AUTHORIZATION, getAuthorizationHeader())
+                .body(request)
+                .retrieve()
+                .onStatus(
+                        status -> status.value() == HttpStatus.UNAUTHORIZED.value()
+                                || status.value() == HttpStatus.FORBIDDEN.value(),
+                        (httpRequest, response) -> {
+                                throw new AccessDeniedException(
+                                        "Provider does not have permission to validate resource ownership");
+                        })
+                .onStatus(
+                        status -> status.value() == HttpStatus.NOT_FOUND.value(),
+                        (httpRequest, response) -> {
+                                throw new ResourceNotFoundException(
+                                        "One or more allocated resources were not found");
+                        })
+                .onStatus(
+                        status -> status.value() == HttpStatus.CONFLICT.value(),
+                        (httpRequest, response) -> {
+                                throw new ResourceUnavailableException(
+                                        "One or more allocated resources are unavailable");
+                        })
+                .toBodilessEntity();
+        }
 }
