@@ -61,6 +61,9 @@ class ReservationServiceTest {
     @Mock
     private Query nativeQuery;
 
+    @Mock
+    private ServiceSessionRepository serviceSessionRepository;
+
     @InjectMocks
     private ReservationService reservationService;
 
@@ -108,6 +111,7 @@ class ReservationServiceTest {
         BookingServicePackageResponse servicePackage =
                 new BookingServicePackageResponse(
                         packageId,
+                        UUID.randomUUID(),
                         "Complete Film Studio Package",
                         packagePrice,
                         60,
@@ -219,6 +223,7 @@ class ReservationServiceTest {
         BookingServicePackageResponse servicePackage =
                 new BookingServicePackageResponse(
                         packageId,
+                        UUID.randomUUID(),
                         "Equipment Package",
                         new BigDecimal("200000"),
                         60,
@@ -271,6 +276,7 @@ class ReservationServiceTest {
         BookingServicePackageResponse servicePackage =
                 new BookingServicePackageResponse(
                         packageId,
+                        UUID.randomUUID(),
                         "Missing Equipment Package",
                         new BigDecimal("200000"),
                         60,
@@ -1238,6 +1244,45 @@ class ReservationServiceTest {
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
 
+        @Test
+        void cancelReservation_shouldRejectWhenServiceSessionIsInProgress() {
+        UUID reservationId = UUID.randomUUID();
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"),
+                "Reservation with active session");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+        reservation.changeStatus(ReservationStatus.CONFIRMED);
+
+        ServiceSession session = new ServiceSession(
+                reservation,
+                UUID.randomUUID(),
+                Instant.parse("2026-12-10T08:15:00Z"));
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(serviceSessionRepository.findByReservationId(reservationId))
+                .thenReturn(java.util.Optional.of(session));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> reservationService.cancelReservation(reservationId));
+
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+        assertEquals(SessionStatus.IN_PROGRESS, session.getStatus());
+
+        verify(serviceSessionRepository).findByReservationId(reservationId);
+        verify(resourceAllocationRepository, never())
+                .findAllByReservationIdAndStatus(any(), any());
+        verify(resourceAllocationRepository, never()).saveAll(any());
+        }
+
     @Test
     void getReservationById_shouldRejectReservationOwnedByAnotherPhotographer() {
         UUID reservationId = UUID.randomUUID();
@@ -1392,6 +1437,7 @@ class ReservationServiceTest {
 
         reservation.selectServicePackage(
                 packageId,
+                UUID.randomUUID(),
                 "Complete Film Studio Package",
                 new BigDecimal("275000.00"));
 

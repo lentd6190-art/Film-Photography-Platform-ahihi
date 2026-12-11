@@ -97,4 +97,13 @@ public interface ReservationRepository
                         @Param("endTime") Instant endTime,
                         @Param("activeStatus") AllocationStatus activeStatus,
                         @Param("excludedReservationId") UUID excludedReservationId);
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                SELECT r
+                FROM Reservation r
+                WHERE r.bookingReference = :bookingReference
+                """)
+        Optional<Reservation> findWithLockByBookingReference(
+                @Param("bookingReference") String bookingReference);
 }

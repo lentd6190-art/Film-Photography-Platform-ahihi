@@ -48,6 +48,8 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers("/api/reservations/**")
                     .hasRole("PHOTOGRAPHER")
+                .requestMatchers("/api/service-sessions/**")
+                    .hasRole("SERVICE_PROVIDER")
                 .anyRequest().denyAll()
             )
 

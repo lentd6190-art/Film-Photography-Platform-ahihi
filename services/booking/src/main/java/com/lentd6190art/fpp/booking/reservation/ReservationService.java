@@ -43,16 +43,19 @@ public class ReservationService {
     private final ResourceAllocationRepository resourceAllocationRepository;
     private final BookingCatalogClient bookingCatalogClient;
     private final EntityManager entityManager;
+    private final ServiceSessionRepository serviceSessionRepository;
 
     public ReservationService(
             ReservationRepository reservationRepository,
             ResourceAllocationRepository resourceAllocationRepository,
             BookingCatalogClient bookingCatalogClient,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            ServiceSessionRepository serviceSessionRepository) {
         this.reservationRepository = reservationRepository;
         this.resourceAllocationRepository = resourceAllocationRepository;
         this.bookingCatalogClient = bookingCatalogClient;
         this.entityManager = entityManager;
+        this.serviceSessionRepository = serviceSessionRepository;
     }
 
     @Transactional
@@ -92,6 +95,7 @@ public class ReservationService {
 
             reservation.selectServicePackage(
                     servicePackage.id(),
+                    servicePackage.providerId(),
                     servicePackage.name(),
                     servicePackage.basePrice());
 
@@ -143,7 +147,8 @@ public class ReservationService {
 
         if (servicePackage == null
                 || servicePackage.id() == null
-                || !requestedPackageId.equals(servicePackage.id())) {
+                || !requestedPackageId.equals(servicePackage.id())
+                || servicePackage.providerId() == null) {
             throw new ResourceNotFoundException(
                     "Requested service package was not found");
         }
@@ -396,6 +401,15 @@ public class ReservationService {
         }
 
         if (currentStatus == ReservationStatus.CONFIRMED) {
+                serviceSessionRepository.findByReservationId(reservation.getId())
+                        .filter(session -> session.getStatus() == SessionStatus.IN_PROGRESS)
+                        .ifPresent(session -> {
+                                throw new IllegalStateException(
+                                        "Reservation cannot be cancelled while its service session is in progress");
+                        });
+        }
+
+        if (currentStatus == ReservationStatus.CONFIRMED) {
                 List<ResourceAllocation> activeAllocations =
                         resourceAllocationRepository.findAllByReservationIdAndStatus(
                                 reservation.getId(),
@@ -523,7 +537,8 @@ public class ReservationService {
                 reservation.getUpdatedAt(),
                 reservation.getServicePackageId(),
                 reservation.getServicePackageName(),
-                reservation.getServicePackagePrice());
+                reservation.getServicePackagePrice(),
+                reservation.getBookingReference());
     }
 
     private void validateAvailabilityAndConflicts(

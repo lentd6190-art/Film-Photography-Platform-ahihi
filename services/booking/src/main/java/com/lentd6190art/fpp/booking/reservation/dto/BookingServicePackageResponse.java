@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record BookingServicePackageResponse(
         UUID id,
+        UUID providerId,
         String name,
         BigDecimal basePrice,
         Integer durationMinutes,
