@@ -53,6 +53,8 @@ public class SecurityConfig {
                     .hasRole("SERVICE_PROVIDER")
                 .requestMatchers("/api/booking-catalog/**")
                     .hasRole("PHOTOGRAPHER")
+                .requestMatchers("/api/internal/resource-ownership/**")
+                    .hasRole("SERVICE_PROVIDER")
                 .anyRequest().permitAll()
             )
 

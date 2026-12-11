@@ -2,6 +2,8 @@
 package com.lentd6190art.fpp.resource.controller;
 
 import com.lentd6190art.fpp.resource.service.ServicePackageService;
+import com.lentd6190art.fpp.resource.service.ResourceOwnershipService;
+import com.lentd6190art.fpp.resource.dto.request.ResourceOwnershipValidationRequest;
 
 import com.lentd6190art.fpp.resource.dto.response.BookingCatalogResponse;
 import com.lentd6190art.fpp.resource.model.enums.ResourceType;
@@ -21,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,11 +37,13 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -190,6 +196,70 @@ class BookingCatalogControllerSecurityTest {
                         "Equipment is not available for booking"));
     }
 
+    @Test
+    void validateResourceOwnership_shouldReturn401WhenTokenIsMissing() throws Exception {
+        mockMvc.perform(
+                post("/api/internal/resource-ownership/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resources":[{"resourceType":"EQUIPMENT","resourceId":"00000000-0000-0000-0000-000000000001"}]}
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(resourceOwnershipService);
+    }
+
+    @Test
+    void validateResourceOwnership_shouldReturn403WhenUserIsPhotographer() throws Exception {
+        String token = generateToken(UUID.randomUUID(), "PHOTOGRAPHER");
+
+        mockMvc.perform(
+                post("/api/internal/resource-ownership/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resources":[{"resourceType":"EQUIPMENT","resourceId":"00000000-0000-0000-0000-000000000001"}]}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(resourceOwnershipService);
+    }
+
+    @Test
+    void validateResourceOwnership_shouldReturn204WhenProviderTokenIsValid() throws Exception {
+        UUID providerUserId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        String token = generateProviderToken(providerUserId, providerId);
+
+        mockMvc.perform(
+                post("/api/internal/resource-ownership/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resources":[{"resourceType":"EQUIPMENT","resourceId":"00000000-0000-0000-0000-000000000001"}]}
+                                """))
+                .andExpect(status().isNoContent());
+
+        verify(resourceOwnershipService).validateOwnership(
+                any(ResourceOwnershipValidationRequest.class),
+                any(Authentication.class));
+    }
+
+    private String generateProviderToken(UUID userId, UUID providerId) {
+        SecretKey secretKey = Keys.hmacShaKeyFor(
+                Decoders.BASE64.decode(TEST_SECRET));
+
+        Instant now = Instant.now();
+
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("roles", List.of("SERVICE_PROVIDER"))
+                .claim("providerId", providerId.toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(300)))
+                .signWith(secretKey)
+                .compact();
+    }
     private String generateToken(UUID userId, String role) {
         SecretKey secretKey = Keys.hmacShaKeyFor(
                 Decoders.BASE64.decode(TEST_SECRET));
@@ -207,4 +277,7 @@ class BookingCatalogControllerSecurityTest {
 
     @MockitoBean
     private ServicePackageService servicePackageService;
+
+    @MockitoBean
+    private ResourceOwnershipService resourceOwnershipService;
 }

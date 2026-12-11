@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ResourceOwnershipService;
+
 import com.lentd6190art.fpp.resource.dto.request.ServicePackageRequest;
 import com.lentd6190art.fpp.resource.dto.response.PageResponse;
 import com.lentd6190art.fpp.resource.dto.response.PaginationMetadata;
@@ -41,6 +43,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration,org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
 })
 class ServicePackageControllerTest {
+
+    @MockitoBean
+    private ResourceOwnershipService resourceOwnershipService;
 
     @Autowired
     private MockMvc mockMvc;
