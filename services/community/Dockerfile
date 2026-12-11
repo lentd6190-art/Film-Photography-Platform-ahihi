@@ -1,26 +1,21 @@
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+﻿# syntax=docker/dockerfile:1
+
+FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
+
+COPY pom.xml .
+COPY src ./src
+
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B clean package -DskipTests
+
+FROM eclipse-temurin:21-jre
+
+WORKDIR /app
+
+COPY --from=build /app/target/community-service-0.0.1-SNAPSHOT.jar app.jar
+
 EXPOSE 8080
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-
-WORKDIR /src
-COPY ["CommunityService.csproj", "./"]
-
-RUN dotnet restore "CommunityService.csproj"
-
-COPY . .
-
-RUN dotnet build "CommunityService.csproj" -c Release -o /app/build
-
-FROM build AS publish
-
-RUN dotnet publish "CommunityService.csproj" -c Release -o /app/publish /p:UseAppHost=false
-
-FROM base AS final
-
-WORKDIR /app
-COPY --from=publish /app/publish .
-
-ENTRYPOINT ["dotnet", "CommunityService.dll"]
+ENTRYPOINT ["java", "-jar", "app.jar"]
