@@ -15,6 +15,11 @@ public interface WorkshopRepository extends JpaRepository<Workshop, UUID> {
 
     Page<Workshop> findByStatus(WorkshopStatus status, Pageable pageable);
 
+    Page<Workshop> findByStatusAndModerationStatus(
+            WorkshopStatus status,
+            WorkshopModerationStatus moderationStatus,
+            Pageable pageable);
+
     Page<Workshop> findByOrganizerId(UUID organizerId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

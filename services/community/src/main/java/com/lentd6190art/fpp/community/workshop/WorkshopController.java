@@ -81,6 +81,19 @@ public class WorkshopController {
                 request == null ? null : request.status());
     }
 
+    @PatchMapping("/{id}/moderation")
+    @PreAuthorize("hasRole('ADMIN')")
+    public WorkshopResponse updateModerationStatus(
+            @PathVariable UUID id,
+            Authentication authentication,
+            @Valid @RequestBody WorkshopModerationStatusRequest request) {
+        return service.updateModerationStatus(
+                id,
+                isAdmin(authentication),
+                userId(authentication),
+                request);
+    }
+
     @GetMapping("/{id}/registrations")
     public List<RegistrationResponse> getWorkshopRegistrations(
             @PathVariable UUID id,
