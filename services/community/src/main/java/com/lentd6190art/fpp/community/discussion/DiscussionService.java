@@ -2,6 +2,10 @@ package com.lentd6190art.fpp.community.discussion;
 
 import com.lentd6190art.fpp.community.article.ContentCategory;
 import com.lentd6190art.fpp.community.article.ContentCategoryRepository;
+import com.lentd6190art.fpp.community.article.ContentTag;
+import com.lentd6190art.fpp.community.article.ContentTagRepository;
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -10,7 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -20,14 +27,20 @@ public class DiscussionService {
     private final DiscussionRepository discussionRepository;
     private final CommentRepository commentRepository;
     private final ContentCategoryRepository categoryRepository;
+    private final ContentTagRepository tagRepository;
+    private final ContentModerationAuditService auditService;
 
     public DiscussionService(
             DiscussionRepository discussionRepository,
             CommentRepository commentRepository,
-            ContentCategoryRepository categoryRepository) {
+            ContentCategoryRepository categoryRepository,
+            ContentTagRepository tagRepository,
+            ContentModerationAuditService auditService) {
         this.discussionRepository = discussionRepository;
         this.commentRepository = commentRepository;
         this.categoryRepository = categoryRepository;
+        this.tagRepository = tagRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +91,13 @@ public class DiscussionService {
         validateRequest(request);
         Discussion discussion = findDiscussion(id);
         requireOwnerOrAdmin(discussion, authentication);
+
+        boolean wasPublished = discussion.getStatus() == DiscussionStatus.PUBLISHED;
         applyRequest(discussion, request);
+
+        if (wasPublished) {
+            discussion.setStatus(DiscussionStatus.DRAFT);
+        }
 
         return toResponse(discussionRepository.save(discussion));
     }
@@ -86,9 +105,34 @@ public class DiscussionService {
     public DiscussionResponse updateStatus(
             UUID id, DiscussionStatusRequest request, Authentication authentication) {
         Discussion discussion = findDiscussion(id);
-        requireOwnerOrAdmin(discussion, authentication);
+        requireAdmin(authentication);
 
-        discussion.setStatus(request.status());
+        if (request == null || request.status() == null
+                || !Set.of(
+                        DiscussionStatus.PUBLISHED,
+                        DiscussionStatus.HIDDEN,
+                        DiscussionStatus.REJECTED)
+                        .contains(request.status())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Invalid moderation status");
+        }
+
+        DiscussionStatus previousStatus = discussion.getStatus();
+        DiscussionStatus newStatus = request.status();
+
+        if (previousStatus != newStatus) {
+            UUID moderatorId = currentUserId(authentication);
+            discussion.setStatus(newStatus);
+
+            auditService.record(
+                    ModeratedContentType.DISCUSSION,
+                    discussion.getId(),
+                    previousStatus.name(),
+                    newStatus.name(),
+                    moderatorId,
+                    request.reason());
+        }
+
         return toResponse(discussionRepository.save(discussion));
     }
 
@@ -183,6 +227,19 @@ public class DiscussionService {
                             HttpStatus.NOT_FOUND, "Content category not found"));
             discussion.setCategory(category);
         }
+
+        List<UUID> requestedTagIds = request.tagIds() == null
+                ? List.of()
+                : request.tagIds().stream().filter(id -> id != null).distinct().toList();
+
+        List<ContentTag> tags = tagRepository.findAllById(requestedTagIds);
+
+        if (tags.size() != requestedTagIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "One or more content tags not found");
+        }
+
+        discussion.getTags().clear();
+        discussion.getTags().addAll(new HashSet<>(tags));
     }
 
     private Discussion findDiscussion(UUID id) {
@@ -215,6 +272,15 @@ public class DiscussionService {
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
     }
 
+    private void requireAdmin(Authentication authentication) {
+        if (!isAdmin(authentication)) {
+            if (authentication == null || authentication.getPrincipal() == null) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
     private void requireOwnerOrAdmin(
             Discussion discussion, Authentication authentication) {
         UUID userId = currentUserId(authentication);
@@ -232,6 +298,11 @@ public class DiscussionService {
     }
 
     private DiscussionResponse toResponse(Discussion discussion) {
+        List<UUID> tagIds = discussion.getTags().stream()
+                .map(ContentTag::getId)
+                .sorted(Comparator.nullsLast(Comparator.naturalOrder()))
+                .toList();
+
         return new DiscussionResponse(
                 discussion.getId(),
                 discussion.getUserId(),
@@ -241,7 +312,8 @@ public class DiscussionService {
                 discussion.getContent(),
                 discussion.getStatus(),
                 discussion.getCreatedAt(),
-                discussion.getUpdatedAt());
+                discussion.getUpdatedAt(),
+                tagIds);
     }
 
     private CommentResponse toCommentResponse(Comment comment) {

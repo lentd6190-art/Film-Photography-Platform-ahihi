@@ -63,6 +63,15 @@ public class EquipmentReviewController {
         return reviewService.updateReview(id, request, authentication);
     }
 
+    @PatchMapping("/{id}/moderation")
+    public EquipmentReviewResponse updateStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody EquipmentReviewStatusRequest request,
+            Authentication authentication) {
+
+        return reviewService.updateStatus(id, request, authentication);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteReview(

@@ -1,8 +1,11 @@
 package com.lentd6190art.fpp.community.equipmentreview;
+import com.lentd6190art.fpp.community.equipmentreview.EquipmentReviewStatus;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.annotations.UpdateTimestamp;
+
 
 import java.time.Instant;
 import java.util.UUID;
@@ -28,6 +31,14 @@ public class EquipmentReview {
 
     @Column(columnDefinition = "TEXT")
     private String comment;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private EquipmentReviewStatus status = EquipmentReviewStatus.DRAFT;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -70,6 +81,18 @@ public class EquipmentReview {
 
     public void setComment(String comment) {
         this.comment = comment;
+    }
+
+    public EquipmentReviewStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(EquipmentReviewStatus status) {
+        this.status = status;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     public Instant getCreatedAt() {

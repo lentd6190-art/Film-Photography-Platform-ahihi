@@ -58,9 +58,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .filter(String.class::isInstance)
                         .map(String.class::cast)
                         .filter(role -> !role.isBlank())
-                        .map(role -> new SimpleGrantedAuthority(
-                                role.startsWith("ROLE_") ? role : "ROLE_" + role
-                        ))
+                        .map(role -> {
+                            String normalizedRole = role.startsWith("ROLE_")
+                                    ? role.substring(5)
+                                    : role;
+
+                            if (normalizedRole.equals("ADMINISTRATOR")) {
+                                normalizedRole = "ADMIN";
+                            }
+
+                            return new SimpleGrantedAuthority("ROLE_" + normalizedRole);
+                        })
                         .toList();
 
                 UsernamePasswordAuthenticationToken authentication =

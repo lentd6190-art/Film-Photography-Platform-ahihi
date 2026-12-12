@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.community.workshop;
 
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -17,23 +19,32 @@ public class WorkshopService {
 
         private final WorkshopRepository workshopRepository;
         private final WorkshopRegistrationRepository registrationRepository;
+        private final ContentModerationAuditService auditService;
 
         public WorkshopService(
                         WorkshopRepository workshopRepository,
-                        WorkshopRegistrationRepository registrationRepository) {
+                        WorkshopRegistrationRepository registrationRepository,
+                        ContentModerationAuditService auditService) {
                 this.workshopRepository = workshopRepository;
                 this.registrationRepository = registrationRepository;
+                this.auditService = auditService;
         }
 
         public Page<WorkshopResponse> getScheduledWorkshops(Pageable pageable) {
-                return workshopRepository.findByStatus(WorkshopStatus.SCHEDULED, pageable)
+                return workshopRepository.findByStatusAndModerationStatus(
+                                WorkshopStatus.SCHEDULED,
+                                WorkshopModerationStatus.PUBLISHED,
+                                pageable)
                                 .map(this::toResponse);
         }
 
         public WorkshopResponse getWorkshop(UUID id, UUID userId, boolean admin) {
                 Workshop workshop = getWorkshopOrThrow(id);
 
-                if (workshop.getStatus() != WorkshopStatus.SCHEDULED
+                boolean publicWorkshop = workshop.getStatus() == WorkshopStatus.SCHEDULED
+                                && workshop.getModerationStatus() == WorkshopModerationStatus.PUBLISHED;
+
+                if (!publicWorkshop
                                 && !admin
                                 && (userId == null || !workshop.getOrganizerId().equals(userId))) {
                         throw new ResponseStatusException(
@@ -88,6 +99,9 @@ public class WorkshopService {
                 }
 
                 applyRequest(workshop, request);
+                if (workshop.getModerationStatus() == WorkshopModerationStatus.PUBLISHED) {
+                        workshop.setModerationStatus(WorkshopModerationStatus.DRAFT);
+                }
                 return toResponse(workshopRepository.save(workshop));
         }
 
@@ -125,12 +139,50 @@ public class WorkshopService {
         }
 
         @Transactional
+        public WorkshopResponse updateModerationStatus(
+                        UUID id,
+                        boolean admin,
+                        UUID moderatorId,
+                        WorkshopModerationStatusRequest request) {
+                if (!admin) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.FORBIDDEN, "Only admins can moderate workshops");
+                }
+                if (request == null || request.status() == null
+                                || request.status() == WorkshopModerationStatus.DRAFT) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST, "Invalid moderation status");
+                }
+
+                Workshop workshop = workshopRepository.findByIdForUpdate(id)
+                                .orElseThrow(() -> new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "Workshop not found"));
+
+                WorkshopModerationStatus previousStatus = workshop.getModerationStatus();
+                WorkshopModerationStatus newStatus = request.status();
+
+                if (previousStatus != newStatus) {
+                        auditService.record(
+                                        ModeratedContentType.WORKSHOP,
+                                        workshop.getId(),
+                                        previousStatus.name(),
+                                        newStatus.name(),
+                                        moderatorId,
+                                        request.reason());
+                        workshop.setModerationStatus(newStatus);
+                }
+
+                return toResponse(workshopRepository.save(workshop));
+        }
+
+        @Transactional
         public RegistrationResponse register(UUID workshopId, UUID userId) {
                 Workshop workshop = workshopRepository.findByIdForUpdate(workshopId)
                                 .orElseThrow(() -> new ResponseStatusException(
                                                 HttpStatus.NOT_FOUND, "Workshop not found"));
 
                 if (workshop.getStatus() != WorkshopStatus.SCHEDULED
+                                || workshop.getModerationStatus() != WorkshopModerationStatus.PUBLISHED
                                 || !workshop.getStartTime().isAfter(Instant.now())) {
                         throw new ResponseStatusException(
                                         HttpStatus.CONFLICT, "Workshop is not open for registration");
@@ -271,7 +323,8 @@ public class WorkshopService {
                                 workshop.getInstructor(),
                                 workshop.getLocation(),
                                 workshop.getCreatedAt(),
-                                workshop.getUpdatedAt());
+                                workshop.getUpdatedAt(),
+                                workshop.getModerationStatus());
         }
 
         private RegistrationResponse toRegistrationResponse(
@@ -309,7 +362,8 @@ public class WorkshopService {
                         String instructor,
                         String location,
                         Instant createdAt,
-                        Instant updatedAt) {
+                        Instant updatedAt,
+                        WorkshopModerationStatus moderationStatus) {
         }
 
         public record RegistrationResponse(

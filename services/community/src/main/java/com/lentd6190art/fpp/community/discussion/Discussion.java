@@ -1,10 +1,13 @@
 package com.lentd6190art.fpp.community.discussion;
 
 import com.lentd6190art.fpp.community.article.ContentCategory;
+import com.lentd6190art.fpp.community.article.ContentTag;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "discussions")
@@ -30,6 +33,14 @@ public class Discussion {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private ContentCategory category;
+
+    @ManyToMany
+    @JoinTable(
+        name = "discussion_tags",
+        joinColumns = @JoinColumn(name = "discussion_id"),
+        inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    private Set<ContentTag> tags = new HashSet<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -63,6 +74,7 @@ public class Discussion {
     public void setStatus(DiscussionStatus status) { this.status = status; }
     public ContentCategory getCategory() { return category; }
     public void setCategory(ContentCategory category) { this.category = category; }
+    public Set<ContentTag> getTags() {  return tags;}
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

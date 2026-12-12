@@ -1,10 +1,14 @@
 package com.lentd6190art.fpp.community.workshop;
+import com.lentd6190art.fpp.community.article.ContentCategory;
+import com.lentd6190art.fpp.community.article.ContentTag;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "workshops")
@@ -36,6 +40,22 @@ public class Workshop {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private WorkshopStatus status = WorkshopStatus.SCHEDULED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", nullable = false, length = 30)
+    private WorkshopModerationStatus moderationStatus = WorkshopModerationStatus.DRAFT;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private ContentCategory category;
+
+    @ManyToMany
+    @JoinTable(
+        name = "workshop_tags",
+        joinColumns = @JoinColumn(name = "workshop_id"),
+        inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    private Set<ContentTag> tags = new HashSet<>();
 
     @Column(length = 200)
     private String instructor;
@@ -124,6 +144,26 @@ public class Workshop {
 
     public void setStatus(WorkshopStatus status) {
         this.status = status;
+    }
+
+    public WorkshopModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(WorkshopModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public ContentCategory getCategory() {
+        return category;
+    }
+
+    public void setCategory(ContentCategory category) {
+        this.category = category;
+    }
+
+    public Set<ContentTag> getTags() {
+        return tags;
     }
 
     public String getInstructor() {
