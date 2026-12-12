@@ -1,4 +1,3 @@
-﻿
 "use client";
 
 import Link from "next/link";
@@ -55,30 +54,8 @@ export default function ConsumablesPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    providerInventoryLocalService
-      .getConsumables()
-      .then((data) => {
-        if (!cancelled) {
-          setItems(data);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError("Không thể tải danh sách vật tư tiêu hao.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void loadItems();
+  }, [loadItems]);
 
   const filteredItems = useMemo(() => {
     const normalizedKeyword = keyword.trim().toLowerCase();
@@ -123,7 +100,6 @@ export default function ConsumablesPage() {
     <ProtectedRoute allowedRoles={["SERVICE_PROVIDER"]}>
       <DashboardLayout title="Quản lý vật tư tiêu hao">
         <main className="space-y-6 p-4 md:p-6">
-          {/* Tiêu đề và nút thêm vật tư */}
           <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <h1 className="text-2xl font-bold text-[#49382D]">
@@ -142,45 +118,35 @@ export default function ConsumablesPage() {
             </Link>
           </section>
 
-          {/* Thống kê */}
           <section className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
-              <p className="text-sm text-[#806F62]">
-                Tổng vật tư
-              </p>
+              <p className="text-sm text-[#806F62]">Tổng vật tư</p>
               <p className="mt-2 text-2xl font-bold text-[#49382D]">
                 {loading ? "--" : items.length}
               </p>
             </div>
 
             <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
-              <p className="text-sm text-[#806F62]">
-                Đang hoạt động
-              </p>
+              <p className="text-sm text-[#806F62]">Đang hoạt động</p>
               <p className="mt-2 text-2xl font-bold text-green-700">
                 {loading ? "--" : activeCount}
               </p>
             </div>
 
             <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
-              <p className="text-sm text-[#806F62]">
-                Cần nhập thêm
-              </p>
+              <p className="text-sm text-[#806F62]">Cần nhập thêm</p>
               <p className="mt-2 text-2xl font-bold text-red-600">
                 {loading ? "--" : lowStockCount}
               </p>
             </div>
           </section>
 
-          {/* Bộ lọc và danh sách */}
           <section className="space-y-4 rounded-xl border border-[#E9DED2] bg-white p-4 shadow-sm md:p-5">
             <div className="grid gap-3 md:grid-cols-3">
               <input
                 type="text"
                 value={keyword}
-                onChange={(event) =>
-                  setKeyword(event.target.value)
-                }
+                onChange={(event) => setKeyword(event.target.value)}
                 placeholder="Tìm tên, danh mục, mô tả..."
                 aria-label="Tìm kiếm vật tư"
                 className="w-full rounded-lg border border-[#DCCBBB] bg-white px-4 py-2.5 text-sm text-[#49382D] outline-none placeholder:text-[#A18F80] focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100"
@@ -189,9 +155,7 @@ export default function ConsumablesPage() {
               <select
                 value={statusFilter}
                 onChange={(event) =>
-                  setStatusFilter(
-                    event.target.value as StatusFilter,
-                  )
+                  setStatusFilter(event.target.value as StatusFilter)
                 }
                 aria-label="Lọc theo trạng thái"
                 className="w-full rounded-lg border border-[#DCCBBB] bg-white px-4 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100"
@@ -204,15 +168,13 @@ export default function ConsumablesPage() {
               <select
                 value={stockFilter}
                 onChange={(event) =>
-                  setStockFilter(
-                    event.target.value as StockFilter,
-                  )
+                  setStockFilter(event.target.value as StockFilter)
                 }
                 aria-label="Lọc theo tồn kho"
                 className="w-full rounded-lg border border-[#DCCBBB] bg-white px-4 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100"
               >
                 <option value="ALL">Tất cả tồn kho</option>
-                <option value="LOW">Tồn kho thấp</option>
+                <option value="LOW">Cần nhập thêm</option>
                 <option value="NORMAL">Tồn kho bình thường</option>
               </select>
             </div>
@@ -234,9 +196,17 @@ export default function ConsumablesPage() {
                 Xóa bộ lọc
               </button>
             </div>
+          </section>
+
+          <section className="overflow-hidden rounded-xl border border-[#E9DED2] bg-white shadow-sm">
+            <div className="border-b border-[#E9DED2] p-5">
+              <h2 className="text-lg font-semibold text-[#49382D]">
+                Danh sách vật tư
+              </h2>
+            </div>
 
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="m-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {error}
                 <button
                   type="button"
@@ -254,9 +224,7 @@ export default function ConsumablesPage() {
               </div>
             ) : filteredItems.length === 0 ? (
               <div className="py-12 text-center">
-                <p className="text-4xl" aria-hidden="true">
-                  📦
-                </p>
+                <p className="text-4xl" aria-hidden="true">📦</p>
                 <p className="mt-3 font-medium text-[#49382D]">
                   {items.length === 0
                     ? "Chưa có vật tư nào"
@@ -267,6 +235,7 @@ export default function ConsumablesPage() {
                     ? "Hãy thêm vật tư đầu tiên vào danh sách quản lý."
                     : "Thử thay đổi từ khóa hoặc bộ lọc."}
                 </p>
+
                 {items.length === 0 && (
                   <Link
                     href="/dashboard/provider/consumables/create"
@@ -278,33 +247,17 @@ export default function ConsumablesPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[850px] text-left text-sm">
+                <table className="w-full min-w-[950px] text-left text-sm">
                   <thead className="bg-[#FFF9F2]">
                     <tr className="border-b border-[#E9DED2] text-[#806F62]">
-                      <th className="px-3 py-3 font-semibold">
-                        Vật tư
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Danh mục
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Tồn kho
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Mức tối thiểu
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Đơn giá
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Hạn sử dụng
-                      </th>
-                      <th className="px-3 py-3 font-semibold">
-                        Trạng thái
-                      </th>
-                      <th className="px-3 py-3 text-right font-semibold">
-                        Thao tác
-                      </th>
+                      <th className="px-3 py-3 font-semibold">Vật tư</th>
+                      <th className="px-3 py-3 font-semibold">Danh mục</th>
+                      <th className="px-3 py-3 font-semibold">Tồn kho</th>
+                      <th className="px-3 py-3 font-semibold">Mức tối thiểu</th>
+                      <th className="px-3 py-3 font-semibold">Đơn giá</th>
+                      <th className="px-3 py-3 font-semibold">Hạn sử dụng</th>
+                      <th className="px-3 py-3 font-semibold">Trạng thái</th>
+                      <th className="px-3 py-3 text-right font-semibold">Thao tác</th>
                     </tr>
                   </thead>
 
@@ -319,9 +272,12 @@ export default function ConsumablesPage() {
                           className="transition-colors hover:bg-[#FFF9F2]"
                         >
                           <td className="px-3 py-4">
-                            <p className="font-semibold text-[#49382D]">
+                            <Link
+                              href={`/dashboard/provider/consumables/${item.id}`}
+                              className="font-semibold text-[#E94F00] hover:underline"
+                            >
                               {item.name}
-                            </p>
+                            </Link>
                             <p className="mt-1 max-w-[220px] truncate text-xs text-[#806F62]">
                               {item.description || "Chưa có mô tả"}
                             </p>

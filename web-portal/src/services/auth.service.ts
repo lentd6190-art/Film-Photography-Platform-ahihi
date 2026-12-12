@@ -1,5 +1,5 @@
 
-// Cung cấp các hàm gọi API đăng nhập và làm mới token.
+// Authentication and Provider registration API methods.
 
 import apiClient from "@/lib/axios";
 import { refreshAccessToken } from "@/lib/auth/refresh-token";
@@ -8,21 +8,35 @@ import type {
   AuthTokenResponse,
   LoginRequest,
   RefreshTokenRequest,
+  ProviderRegisterRequest,
+  ProviderRegisterResponse,
 } from "@/types/auth";
 
-// Gửi email và password lên Identity API để đăng nhập.
+// Send email and password to the Identity API to log in.
 async function login(
   credentials: LoginRequest,
 ): Promise<AuthTokenResponse> {
   const response = await apiClient.post<AuthTokenResponse>(
-    "/api/v1/auth/login",
+    "/v1/auth/login",
     credentials,
   );
 
   return response.data;
 }
 
-// Làm mới token thông qua cơ chế dùng chung.
+// Send Provider registration information to the Identity API.
+async function registerProvider(
+  data: ProviderRegisterRequest,
+): Promise<ProviderRegisterResponse> {
+  const response = await apiClient.post<ProviderRegisterResponse>(
+    "/v1/auth/register/provider",
+    data,
+  );
+
+  return response.data;
+}
+
+// Refresh the token using the shared mechanism.
 function refreshToken(
   request: RefreshTokenRequest,
 ): Promise<AuthTokenResponse> {
@@ -31,6 +45,7 @@ function refreshToken(
 
 export const authService = {
   login,
+  registerProvider,
   refreshToken,
 };
 

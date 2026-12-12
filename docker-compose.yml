@@ -1,4 +1,4 @@
-﻿version: '3.8'
+version: '3.8'
 
 services:
   ai-service:
@@ -39,6 +39,10 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       APP_SEED_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:5000/api/identity/login/oauth2/code/google}
     depends_on:
       postgres-db:
         condition: service_healthy
@@ -87,6 +91,16 @@ services:
   booking:
     build:
       context: ./services/booking
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres-db:5432/booking_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      RESOURCE_SERVICE_BASE_URL: http://resource:8080
+    depends_on:
+      postgres-db:
+        condition: service_healthy
     expose:
       - "8080"
     networks:
@@ -103,6 +117,15 @@ services:
   community:
     build:
       context: ./services/community
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres-db:5432/community_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+    depends_on:
+      postgres-db:
+        condition: service_healthy
     expose:
       - "8080"
     networks:

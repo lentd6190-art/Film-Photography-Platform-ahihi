@@ -1,4 +1,3 @@
-﻿
 "use client";
 
 import Link from "next/link";
@@ -36,13 +35,19 @@ const maintenanceLabels: Record<Equipment["maintenanceStatus"], string> = {
 };
 
 const statusStyles: Record<Equipment["status"], string> = {
-  AVAILABLE: "bg-green-100 text-green-700",
-  RENTED: "bg-amber-100 text-amber-800",
-  MAINTENANCE: "bg-orange-100 text-orange-700",
-  INACTIVE: "bg-stone-100 text-stone-700",
+  AVAILABLE: "border border-green-200 bg-green-50 text-green-700",
+  RENTED: "border border-[#FFD6B8] bg-[#FFF1E5] text-[#B94B00]",
+  MAINTENANCE: "border border-amber-200 bg-amber-50 text-amber-700",
+  INACTIVE: "border border-gray-200 bg-gray-100 text-gray-600",
 };
 
-function InfoItem({ label, value }: { label: string; value: string }) {
+function InfoItem({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
   return (
     <div>
       <p className="text-sm text-[#806F62]">{label}</p>
@@ -55,11 +60,19 @@ function InfoItem({ label, value }: { label: string; value: string }) {
 
 function formatDate(value: string) {
   if (!value) return "Chưa cập nhật";
-  return new Date(value + "T00:00:00").toLocaleDateString("vi-VN");
+
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+
+  return Number.isNaN(date.getTime())
+    ? "Chưa cập nhật"
+    : date.toLocaleDateString("vi-VN");
 }
 
 function formatPrice(value: number) {
-  return new Intl.NumberFormat("vi-VN").format(value) + " đ";
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency: "VND",
+  }).format(value);
 }
 
 function EquipmentDetailContent() {
@@ -92,13 +105,19 @@ function EquipmentDetailContent() {
         setEquipment(item);
         setSpaces(spaceList);
       } catch {
-        if (active) setError("Không thể tải thông tin thiết bị.");
+        if (active) {
+          setError("Không thể tải thông tin thiết bị.");
+        }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
-    if (id) loadData();
+    if (id) {
+      void loadData();
+    }
 
     return () => {
       active = false;
@@ -133,7 +152,7 @@ function EquipmentDetailContent() {
   return (
     <ProtectedRoute allowedRoles={["SERVICE_PROVIDER"]}>
       <DashboardLayout title="Chi tiết Equipment">
-        <div className="mx-auto max-w-5xl space-y-6">
+        <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
           <Link
             href="/dashboard/provider/equipment"
             className="text-sm font-medium text-[#E94F00] transition-colors hover:text-[#49382D]"
@@ -175,6 +194,7 @@ function EquipmentDetailContent() {
                       {statusLabels[equipment.status]}
                     </span>
                   </div>
+
                   <p className="mt-2 text-sm text-[#806F62]">
                     {equipment.category}
                     {equipment.brand ? ` · ${equipment.brand}` : ""}
@@ -217,8 +237,11 @@ function EquipmentDetailContent() {
                     {formatPrice(equipment.rentalPrice)}
                   </p>
                 </div>
+
                 <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
-                  <p className="text-sm text-[#806F62]">Tình trạng thiết bị</p>
+                  <p className="text-sm text-[#806F62]">
+                    Tình trạng thiết bị
+                  </p>
                   <p className="mt-2 text-2xl font-bold text-[#49382D]">
                     {conditionLabels[equipment.condition]}
                   </p>
@@ -229,6 +252,7 @@ function EquipmentDetailContent() {
                 <h2 className="border-b border-[#E9DED2] pb-3 text-lg font-semibold text-[#49382D]">
                   Thông tin cơ bản
                 </h2>
+
                 <div className="grid gap-5 sm:grid-cols-2">
                   <InfoItem label="Tên thiết bị" value={equipment.name} />
                   <InfoItem label="Danh mục" value={equipment.category} />
@@ -246,6 +270,7 @@ function EquipmentDetailContent() {
                 <h2 className="border-b border-[#E9DED2] pb-3 text-lg font-semibold text-[#49382D]">
                   Thông tin bảo trì
                 </h2>
+
                 <div className="grid gap-5 sm:grid-cols-2">
                   <InfoItem
                     label="Trạng thái bảo trì"
@@ -272,20 +297,23 @@ function EquipmentDetailContent() {
                 </h2>
 
                 <div>
-                  <p className="text-sm text-[#806F62]">Package tương thích</p>
+                  <p className="text-sm text-[#806F62]">
+                    Package tương thích
+                  </p>
+
                   {equipment.packageCompatibility.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {equipment.packageCompatibility.map((item, index) => (
                         <span
                           key={`${item}-${index}`}
-                          className="rounded-full bg-[#FFF3E8] px-3 py-1 text-sm text-[#E94F00]"
+                          className="rounded-full border border-[#FFD6B8] bg-[#FFF1E5] px-3 py-1 text-sm text-[#B94B00]"
                         >
                           {item}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-1 text-sm text-[#49382D]">
+                    <p className="mt-1 text-sm text-[#806F62]">
                       Chưa có thông tin
                     </p>
                   )}
@@ -293,6 +321,7 @@ function EquipmentDetailContent() {
 
                 <div>
                   <p className="text-sm text-[#806F62]">Hình ảnh</p>
+
                   {equipment.images.length > 0 ? (
                     <ul className="mt-2 space-y-2">
                       {equipment.images.map((image, index) => (
@@ -301,7 +330,7 @@ function EquipmentDetailContent() {
                             href={image}
                             target="_blank"
                             rel="noreferrer"
-                            className="break-all text-sm text-[#E94F00] hover:underline"
+                            className="break-all text-sm text-[#B94B00] hover:underline"
                           >
                             {image}
                           </a>
@@ -309,7 +338,7 @@ function EquipmentDetailContent() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-1 text-sm text-[#49382D]">
+                    <p className="mt-1 text-sm text-[#806F62]">
                       Chưa có hình ảnh
                     </p>
                   )}
@@ -320,6 +349,7 @@ function EquipmentDetailContent() {
                 <h2 className="mb-4 text-lg font-semibold text-[#49382D]">
                   Lịch sử dữ liệu
                 </h2>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <InfoItem
                     label="Ngày tạo"
@@ -333,7 +363,7 @@ function EquipmentDetailContent() {
               </section>
             </>
           )}
-        </div>
+        </main>
       </DashboardLayout>
     </ProtectedRoute>
   );

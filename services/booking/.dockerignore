@@ -1,2 +1,10 @@
 bin/
 obj/
+target/
+.git/
+.idea/
+.vscode/
+.env
+.env.*
+*.user
+*.suo

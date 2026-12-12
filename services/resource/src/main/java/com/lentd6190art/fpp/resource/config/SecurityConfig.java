@@ -45,10 +45,16 @@ public class SecurityConfig {
                     "/swagger-ui.html",
                     "/v3/api-docs/**"
                 ).permitAll()
-
+                .requestMatchers("/api/resources/**")
+                    .hasRole("SERVICE_PROVIDER")
                 .requestMatchers("/api/creative-spaces/**")
                     .hasRole("SERVICE_PROVIDER")
-
+                .requestMatchers("/api/service-packages/**")
+                    .hasRole("SERVICE_PROVIDER")
+                .requestMatchers("/api/booking-catalog/**")
+                    .hasRole("PHOTOGRAPHER")
+                .requestMatchers("/api/internal/resource-ownership/**")
+                    .hasRole("SERVICE_PROVIDER")
                 .anyRequest().permitAll()
             )
 

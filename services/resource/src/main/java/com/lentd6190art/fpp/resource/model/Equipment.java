@@ -40,6 +40,9 @@ public class Equipment {
     @Column(name = "rental_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal rentalPrice;
 
+    @Column(name = "total_quantity", nullable = false)
+    private Integer totalQuantity = 1;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -135,6 +138,18 @@ public class Equipment {
 
     public void setRentalPrice(BigDecimal rentalPrice) {
         this.rentalPrice = rentalPrice;
+    }
+
+    public Integer getTotalQuantity() {
+        return totalQuantity;
+    }
+
+    public void setTotalQuantity(Integer totalQuantity) {
+        if (totalQuantity == null || totalQuantity < 1) {
+            throw new IllegalArgumentException(
+                    "Total equipment quantity must be at least 1");
+        }
+        this.totalQuantity = totalQuantity;
     }
 
     public OffsetDateTime getCreatedAt() {

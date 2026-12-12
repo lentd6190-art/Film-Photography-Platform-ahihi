@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -17,23 +16,20 @@ import type {
 
 const initialForm: CreativeSpaceFormData = {
   name: "",
-  type: "DARKROOM",
+  spaceType: "DARKROOM",
   description: "",
+  address: "",
   dimensions: "",
   capacity: 1,
   artisticStyle: "",
   lighting: "",
   ventilation: "",
   acoustics: "",
-  facilities: [],
   amenities: [],
-  operatingHours: "",
+  operatingHours: {},
   policies: "",
-  priceAmount: 0,
-  currency: "VND",
-  pricingUnit: "HOUR",
+  hourlyPrice: 0,
   images: [],
-  location: "",
 };
 
 function parseList(value: string): string[] {
@@ -61,7 +57,7 @@ function PreviewImage({ imageUrl }: { imageUrl: string }) {
   const [imageError, setImageError] = useState(false);
 
   return (
-    <div className="relative aspect-video overflow-hidden rounded-lg bg-gray-100">
+    <div className="relative aspect-video overflow-hidden rounded-lg bg-[#FFF9F2]">
       {!imageError ? (
         <Image
           src={imageUrl}
@@ -73,9 +69,9 @@ function PreviewImage({ imageUrl }: { imageUrl: string }) {
           onError={() => setImageError(true)}
         />
       ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-gray-400">
+        <div className="flex h-full flex-col items-center justify-center gap-2 text-[#A39487]">
           <span className="text-3xl" aria-hidden="true">
-            📷
+            ðŸ“·
           </span>
           <span className="text-xs">Không thể tải hình ảnh</span>
         </div>
@@ -88,7 +84,7 @@ function CreateCreativeSpaceForm() {
   const router = useRouter();
 
   const [form, setForm] = useState<CreativeSpaceFormData>(initialForm);
-  const [facilitiesText, setFacilitiesText] = useState("");
+  const [operatingHoursText, setOperatingHoursText] = useState("");
   const [amenitiesText, setAmenitiesText] = useState("");
   const [imagesText, setImagesText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -127,13 +123,12 @@ function CreateCreativeSpaceForm() {
     setError("");
 
     const name = form.name.trim();
-    const description = form.description.trim();
+    const description = (form.description ?? "").trim();
     const dimensions = form.dimensions.trim();
-    const location = form.location.trim();
+    const address = form.address.trim();
     const capacity = Number(form.capacity);
-    const priceAmount = Number(form.priceAmount);
+    const hourlyPrice = Number(form.hourlyPrice);
 
-    // Kiểm tra thông tin cơ bản.
     if (name.length < 3 || name.length > 150) {
       setError("Tên Creative Space phải có từ 3 đến 150 ký tự.");
       return;
@@ -149,24 +144,27 @@ function CreateCreativeSpaceForm() {
       return;
     }
 
-    if (!location || location.length > 255) {
-      setError("Vui lòng nhập địa điểm hợp lệ (tối đa 255 ký tự).");
+    if (!address || address.length > 500) {
+      setError("Vui lòng nhập địa chỉ hợp lệ (tối đa 500 ký tự).");
       return;
     }
 
-    // Kiểm tra sức chứa.
     if (!Number.isInteger(capacity) || capacity < 1) {
       setError("Sức chứa phải là số nguyên lớn hơn 0.");
       return;
     }
 
-    // Kiểm tra giá thuê.
-    if (!Number.isFinite(priceAmount) || priceAmount <= 0) {
-      setError("Giá thuê phải là số lớn hơn 0.");
+    if (!Number.isFinite(hourlyPrice) || hourlyPrice <= 0) {
+      setError("Gi\u00E1 thu\u00EA ph\u1EA3i l\u1EDBn h\u01A1n 0.");
       return;
     }
 
-    // Kiểm tra URL hình ảnh.
+    const artisticStyle = form.artisticStyle?.trim() ?? "";
+    if (artisticStyle.length > 150) {
+      setError("Phong c?ch ngh? thu?t t?i ?a 150 k? t?.");
+      return;
+    }
+
     if (invalidImageUrls.length > 0) {
       setError(
         `Có ${invalidImageUrls.length} URL hình ảnh không hợp lệ. Vui lòng kiểm tra lại.`,
@@ -174,25 +172,27 @@ function CreateCreativeSpaceForm() {
       return;
     }
 
+    const hoursDescription = operatingHoursText.trim();
+
     const submission: CreativeSpaceFormData = {
       ...form,
       name,
       description,
       dimensions,
-      location,
+      address,
       capacity,
-      priceAmount,
-      artisticStyle: form.artisticStyle.trim(),
-      lighting: form.lighting.trim(),
-      ventilation: form.ventilation.trim(),
-      acoustics: form.acoustics.trim(),
-      operatingHours: form.operatingHours.trim(),
-      policies: form.policies.trim(),
-      facilities: parseList(facilitiesText),
+      hourlyPrice,
+      artisticStyle,
+      lighting: form.lighting?.trim() ?? "",
+      ventilation: form.ventilation?.trim() ?? "",
+      acoustics: form.acoustics?.trim() ?? "",
+      operatingHours: hoursDescription
+        ? { description: hoursDescription }
+        : {},
+      policies: form.policies?.trim() ?? "",
       amenities: parseList(amenitiesText),
       images: validImageUrls,
     };
-
     try {
       setIsSubmitting(true);
 
@@ -206,9 +206,9 @@ function CreateCreativeSpaceForm() {
   }
 
   const inputClass =
-    "mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+    "mt-1 w-full rounded-lg border border-[#E9DED2] px-3 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FF5A00]/15";
 
-  const labelClass = "block text-sm font-medium text-gray-700";
+  const labelClass = "block text-sm font-medium text-[#49382D]";
 
   return (
     <DashboardLayout title="Tạo Creative Space">
@@ -217,16 +217,16 @@ function CreateCreativeSpaceForm() {
         <div>
           <Link
             href="/dashboard/provider/creative-spaces"
-            className="text-sm font-medium text-blue-600 hover:underline"
+            className="text-sm font-medium text-[#FF5A00] hover:underline"
           >
             ← Quay lại danh sách
           </Link>
 
-          <h2 className="mt-4 text-2xl font-bold text-gray-900">
+          <h2 className="mt-4 text-2xl font-bold text-[#49382D]">
             Tạo Creative Space mới
           </h2>
 
-          <p className="mt-2 text-sm text-gray-500">
+          <p className="mt-2 text-sm text-[#806F62]">
             Điền thông tin để đăng ký Darkroom hoặc Studio của bạn.
           </p>
         </div>
@@ -247,7 +247,7 @@ function CreateCreativeSpaceForm() {
         >
           {/* Thông tin cơ bản */}
           <section className="space-y-4">
-            <h3 className="border-b pb-3 text-lg font-semibold text-gray-900">
+            <h3 className="border-b pb-3 text-lg font-semibold text-[#49382D]">
               Thông tin cơ bản
             </h3>
 
@@ -274,9 +274,9 @@ function CreateCreativeSpaceForm() {
               <select
                 id="type"
                 className={inputClass}
-                value={form.type}
+                value={form.spaceType}
                 onChange={(event) =>
-                  updateField("type", event.target.value as CreativeSpaceType)
+                  updateField("spaceType", event.target.value as CreativeSpaceType)
                 }
               >
                 <option value="DARKROOM">Darkroom</option>
@@ -292,7 +292,7 @@ function CreateCreativeSpaceForm() {
                 id="description"
                 className={inputClass}
                 rows={4}
-                value={form.description}
+                value={form.description ?? ""}
                 onChange={(event) =>
                   updateField("description", event.target.value)
                 }
@@ -347,12 +347,12 @@ function CreateCreativeSpaceForm() {
               <input
                 id="location"
                 className={inputClass}
-                value={form.location}
+                value={form.address}
                 onChange={(event) =>
-                  updateField("location", event.target.value)
+                  updateField("address", event.target.value)
                 }
                 placeholder="Địa chỉ Creative Space"
-                maxLength={255}
+                maxLength={500}
                 required
               />
             </div>
@@ -360,7 +360,7 @@ function CreateCreativeSpaceForm() {
 
           {/* Đặc điểm không gian */}
           <section className="space-y-4">
-            <h3 className="border-b pb-3 text-lg font-semibold text-gray-900">
+            <h3 className="border-b pb-3 text-lg font-semibold text-[#49382D]">
               Đặc điểm không gian
             </h3>
 
@@ -371,12 +371,12 @@ function CreateCreativeSpaceForm() {
               <input
                 id="artisticStyle"
                 className={inputClass}
-                value={form.artisticStyle}
+                value={form.artisticStyle ?? ""}
                 onChange={(event) =>
                   updateField("artisticStyle", event.target.value)
                 }
                 placeholder="Ví dụ: Minimalist, Vintage, Analog..."
-                maxLength={255}
+                maxLength={150}
               />
             </div>
 
@@ -387,7 +387,7 @@ function CreateCreativeSpaceForm() {
               <input
                 id="lighting"
                 className={inputClass}
-                value={form.lighting}
+                value={form.lighting ?? ""}
                 onChange={(event) =>
                   updateField("lighting", event.target.value)
                 }
@@ -404,7 +404,7 @@ function CreateCreativeSpaceForm() {
                 <input
                   id="ventilation"
                   className={inputClass}
-                  value={form.ventilation}
+                  value={form.ventilation ?? ""}
                   onChange={(event) =>
                     updateField("ventilation", event.target.value)
                   }
@@ -419,7 +419,7 @@ function CreateCreativeSpaceForm() {
                 <input
                   id="acoustics"
                   className={inputClass}
-                  value={form.acoustics}
+                  value={form.acoustics ?? ""}
                   onChange={(event) =>
                     updateField("acoustics", event.target.value)
                   }
@@ -427,24 +427,6 @@ function CreateCreativeSpaceForm() {
                 />
               </div>
             </div>
-
-            <div>
-              <label htmlFor="facilities" className={labelClass}>
-                Cơ sở vật chất
-              </label>
-              <input
-                id="facilities"
-                className={inputClass}
-                value={facilitiesText}
-                onChange={(event) => setFacilitiesText(event.target.value)}
-                placeholder="Ví dụ: Backdrop, Darkroom equipment"
-                maxLength={1000}
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                Phân cách các mục bằng dấu phẩy.
-              </p>
-            </div>
-
             <div>
               <label htmlFor="amenities" className={labelClass}>
                 Tiện ích
@@ -457,7 +439,7 @@ function CreateCreativeSpaceForm() {
                 placeholder="Ví dụ: Wi-Fi, Parking, Air conditioning"
                 maxLength={1000}
               />
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-[#806F62]">
                 Phân cách các tiện ích bằng dấu phẩy.
               </p>
             </div>
@@ -465,45 +447,36 @@ function CreateCreativeSpaceForm() {
 
           {/* Giá thuê và quy định */}
           <section className="space-y-4">
-            <h3 className="border-b pb-3 text-lg font-semibold text-gray-900">
+            <h3 className="border-b pb-3 text-lg font-semibold text-[#49382D]">
               Giá thuê và quy định
             </h3>
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <label htmlFor="priceAmount" className={labelClass}>
+                <label htmlFor="hourlyPrice" className={labelClass}>
                   Giá thuê (VND) *
                 </label>
                 <input
-                  id="priceAmount"
+                  id="hourlyPrice"
                   type="number"
                   min={1}
                   step="any"
                   className={inputClass}
-                  value={form.priceAmount || ""}
+                  value={form.hourlyPrice || ""}
                   onChange={(event) =>
-                    updateField("priceAmount", Number(event.target.value))
+                    updateField("hourlyPrice", Number(event.target.value))
                   }
                   required
                 />
               </div>
 
               <div>
-                <label htmlFor="pricingUnit" className={labelClass}>
+                <label className={labelClass}>
                   Đơn vị tính
                 </label>
-                <select
-                  id="pricingUnit"
-                  className={inputClass}
-                  value={form.pricingUnit}
-                  onChange={(event) =>
-                    updateField("pricingUnit", event.target.value)
-                  }
-                >
-                  <option value="HOUR">Theo giờ</option>
-                  <option value="DAY">Theo ngày</option>
-                  <option value="SESSION">Theo buổi</option>
-                </select>
+                <div className={`${inputClass} bg-[#F8F1E7]`}>
+                  VND / giờ
+                </div>
               </div>
             </div>
 
@@ -514,9 +487,9 @@ function CreateCreativeSpaceForm() {
               <input
                 id="operatingHours"
                 className={inputClass}
-                value={form.operatingHours}
+                value={operatingHoursText}
                 onChange={(event) =>
-                  updateField("operatingHours", event.target.value)
+                  setOperatingHoursText(event.target.value)
                 }
                 placeholder="Ví dụ: 08:00 - 18:00"
                 maxLength={100}
@@ -531,7 +504,7 @@ function CreateCreativeSpaceForm() {
                 id="policies"
                 className={inputClass}
                 rows={3}
-                value={form.policies}
+                value={form.policies ?? ""}
                 onChange={(event) =>
                   updateField("policies", event.target.value)
                 }
@@ -543,7 +516,7 @@ function CreateCreativeSpaceForm() {
 
           {/* Hình ảnh và xem trước */}
           <section className="space-y-4">
-            <h3 className="border-b pb-3 text-lg font-semibold text-gray-900">
+            <h3 className="border-b pb-3 text-lg font-semibold text-[#49382D]">
               Hình ảnh Creative Space
             </h3>
 
@@ -563,7 +536,7 @@ function CreateCreativeSpaceForm() {
                 maxLength={3000}
               />
 
-              <p className="mt-2 text-xs text-gray-500">
+              <p className="mt-2 text-xs text-[#806F62]">
                 Nhập URL ảnh và phân cách bằng dấu phẩy. Chỉ chấp nhận URL
                 bắt đầu bằng http:// hoặc https://. Hiện tại chưa hỗ trợ tải
                 ảnh trực tiếp từ máy tính.
@@ -589,10 +562,10 @@ function CreateCreativeSpaceForm() {
             {validImageUrls.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-semibold text-gray-800">
+                  <h4 className="text-sm font-semibold text-[#49382D]">
                     Xem trước hình ảnh
                   </h4>
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs text-[#806F62]">
                     {validImageUrls.length} ảnh hợp lệ
                   </span>
                 </div>
@@ -601,7 +574,7 @@ function CreateCreativeSpaceForm() {
                   {validImageUrls.map((url, index) => (
                     <div key={`${url}-${index}`} className="space-y-2">
                       <PreviewImage imageUrl={url} />
-                      <p className="truncate text-xs text-gray-500">
+                      <p className="truncate text-xs text-[#806F62]">
                         Hình ảnh {index + 1}: {url}
                       </p>
                     </div>
@@ -615,7 +588,7 @@ function CreateCreativeSpaceForm() {
           <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:justify-end">
             <Link
               href="/dashboard/provider/creative-spaces"
-              className="rounded-lg border border-gray-300 px-5 py-2.5 text-center text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              className="rounded-lg border border-[#E9DED2] px-5 py-2.5 text-center text-sm font-semibold text-[#49382D] hover:bg-[#FFF9F2]"
             >
               Hủy
             </Link>
@@ -623,7 +596,7 @@ function CreateCreativeSpaceForm() {
             <button
               type="submit"
               disabled={isSubmitting || invalidImageUrls.length > 0}
-              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-lg bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? "Đang tạo..." : "Tạo Creative Space"}
             </button>

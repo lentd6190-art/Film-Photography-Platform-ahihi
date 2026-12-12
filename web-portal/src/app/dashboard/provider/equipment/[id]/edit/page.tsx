@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -281,7 +281,7 @@ function EquipmentEditContent() {
         {error && (
           <div
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-[#D94B43]"
           >
             {error}
           </div>

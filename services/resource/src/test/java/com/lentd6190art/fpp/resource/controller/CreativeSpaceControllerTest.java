@@ -1,10 +1,17 @@
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ResourceOwnershipService;
+
+import com.lentd6190art.fpp.resource.service.ServicePackageService;
+
 import tools.jackson.databind.ObjectMapper;
 import com.lentd6190art.fpp.resource.dto.CreativeSpaceRequest;
 import com.lentd6190art.fpp.resource.dto.CreativeSpaceResponse;
 import com.lentd6190art.fpp.resource.model.enums.AvailabilityStatus;
 import com.lentd6190art.fpp.resource.model.enums.CreativeSpaceType;
+import com.lentd6190art.fpp.resource.service.MaintenanceService;
+import com.lentd6190art.fpp.resource.service.ResourceAvailabilityService;
+import com.lentd6190art.fpp.resource.service.BookingCatalogService;
 
 import com.lentd6190art.fpp.resource.service.CreativeSpaceService;
 import com.lentd6190art.fpp.resource.service.ResourceService;
@@ -41,6 +48,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 })
 class CreativeSpaceControllerTest {
 
+        @MockitoBean
+        private ResourceOwnershipService resourceOwnershipService;
+
         @Autowired
         private MockMvc mockMvc;
 
@@ -52,6 +62,15 @@ class CreativeSpaceControllerTest {
 
         @MockitoBean
         private ResourceService resourceService;
+
+        @MockitoBean
+        private MaintenanceService maintenanceService;
+
+        @MockitoBean
+        private ResourceAvailabilityService resourceAvailabilityService;
+
+        @MockitoBean
+        private BookingCatalogService bookingCatalogService;
 
         private CreativeSpaceRequest createValidRequest() {
                 return new CreativeSpaceRequest(
@@ -178,4 +197,7 @@ class CreativeSpaceControllerTest {
 
                 verifyNoInteractions(creativeSpaceService);
         }
+
+    @MockitoBean
+    private ServicePackageService servicePackageService;
 }

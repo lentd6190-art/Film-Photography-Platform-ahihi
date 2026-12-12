@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -220,7 +220,7 @@ export default function EquipmentPage() {
             </div>
 
             {error && (
-              <div className="m-5 rounded-lg bg-red-50 p-4 text-sm text-red-700">
+              <div className="m-5 rounded-xl bg-red-50 p-4 text-sm text-[#D94B43]">
                 {error}
               </div>
             )}
