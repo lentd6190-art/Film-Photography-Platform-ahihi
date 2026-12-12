@@ -44,7 +44,7 @@ const MAINTENANCE_STATUSES: {
 ];
 
 const inputClass =
-  "w-full rounded-xl border border-[#E9DED2] bg-white px-3 py-2.5 text-sm text-[#49382D] outline-none transition-colors focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FFE1CC]";
+  "w-full rounded-lg border border-[#DCCBBB] px-3 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100";
 
 const labelClass = "mb-1.5 block text-sm font-medium text-[#49382D]";
 
@@ -241,7 +241,7 @@ function EquipmentEditContent() {
   if (!equipment || !form) {
     return (
       <DashboardLayout title="Chỉnh sửa thiết bị">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-[#E9DED2] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto max-w-3xl rounded-xl border border-[#E9DED2] bg-white p-8 text-center">
           <h1 className="text-xl font-semibold text-[#49382D]">
             Không tìm thấy thiết bị
           </h1>
@@ -250,7 +250,7 @@ function EquipmentEditContent() {
           </p>
           <Link
             href="/dashboard/provider/equipment"
-            className="mt-6 inline-block rounded-xl bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E94F00]"
+            className="mt-6 inline-block rounded-lg bg-[#FF5A00] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#E94F00]"
           >
             Quay lại danh sách
           </Link>
@@ -265,7 +265,7 @@ function EquipmentEditContent() {
         <div>
           <Link
             href={`/dashboard/provider/equipment/${equipment.id}`}
-            className="text-sm font-medium text-[#B94B00] transition-colors hover:text-[#E94F00]"
+            className="text-sm font-medium text-[#E94F00] transition-colors hover:text-[#49382D]"
           >
             ← Quay lại chi tiết thiết bị
           </Link>
@@ -289,7 +289,7 @@ function EquipmentEditContent() {
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-6 rounded-2xl border border-[#E9DED2] bg-white p-6 shadow-sm"
+          className="space-y-8 rounded-xl border border-[#E9DED2] bg-white p-6 shadow-sm"
         >
           <fieldset disabled={saving} className="space-y-6">
             <section className="space-y-4">
@@ -583,7 +583,7 @@ function EquipmentEditContent() {
             </section>
           </fieldset>
 
-          <div className="rounded-xl border border-[#FFD6B8] bg-[#FFF7F0] p-4 text-sm text-[#80502F]">
+          <div className="rounded-lg border border-[#F2C9A9] bg-[#FFF3E8] p-4 text-sm text-[#806F62]">
             <p className="font-semibold">Chế độ dữ liệu kiểm thử</p>
             <p className="mt-1">
               Thay đổi được lưu trên trình duyệt bằng localStorage, chưa gửi
@@ -594,7 +594,7 @@ function EquipmentEditContent() {
           <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
             <Link
               href={`/dashboard/provider/equipment/${equipment.id}`}
-              className="rounded-xl border border-[#DCCBBB] px-5 py-2.5 text-center text-sm font-semibold text-[#806F62] transition-colors hover:bg-[#FFF9F2]"
+              className="rounded-lg border border-[#DCCBBB] px-5 py-2.5 text-center text-sm font-medium text-[#49382D] transition-colors hover:bg-[#FFF3E8]"
             >
               Hủy
             </Link>
@@ -602,7 +602,7 @@ function EquipmentEditContent() {
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-lg bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? "Đang lưu..." : "Lưu thay đổi"}
             </button>

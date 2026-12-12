@@ -43,7 +43,7 @@ const MAINTENANCE_STATUSES: {
 ];
 
 const inputClass =
-  "w-full rounded-lg border border-[#E9DED2] px-3 py-2.5 text-sm outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FF5A00]/15";
+  "w-full rounded-lg border border-[#DCCBBB] px-3 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100";
 
 const labelClass = "mb-1.5 block text-sm font-medium text-[#49382D]";
 
@@ -166,7 +166,7 @@ export default function CreateEquipmentPage() {
           <div>
             <Link
               href="/dashboard/provider/equipment"
-              className="text-sm font-medium text-[#FF5A00] hover:text-[#E94F00]"
+              className="text-sm font-medium text-[#E94F00] transition-colors hover:text-[#49382D]"
             >
               ← Quay lại danh sách thiết bị
             </Link>
@@ -181,7 +181,7 @@ export default function CreateEquipmentPage() {
 
           <form
             onSubmit={handleSubmit}
-            className="space-y-6 rounded-xl border border-[#E9DED2] bg-white p-6 shadow-sm"
+            className="space-y-8 rounded-xl border border-[#E9DED2] bg-white p-6 shadow-sm"
           >
             <section className="space-y-4">
               <h2 className="border-b border-[#E9DED2] pb-3 text-lg font-semibold text-[#49382D]">
@@ -479,7 +479,7 @@ export default function CreateEquipmentPage() {
               </div>
             )}
 
-            <div className="rounded-lg border border-[#E9DED2] bg-[#FFF9F2] p-4 text-sm text-[#806F62]">
+            <div className="rounded-lg border border-[#F2C9A9] bg-[#FFF3E8] p-4 text-sm text-[#806F62]">
               <p className="font-semibold">Chế độ dữ liệu kiểm thử</p>
               <p className="mt-1">
                 Thông tin được lưu trên trình duyệt bằng localStorage. Chức
@@ -490,7 +490,7 @@ export default function CreateEquipmentPage() {
             <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <Link
                 href="/dashboard/provider/equipment"
-                className="rounded-lg border border-[#E9DED2] px-5 py-2.5 text-center text-sm font-medium text-[#49382D] hover:bg-[#FFF9F2]"
+                className="rounded-lg border border-[#DCCBBB] px-5 py-2.5 text-center text-sm font-medium text-[#49382D] transition-colors hover:bg-[#FFF3E8]"
               >
                 Hủy
               </Link>
@@ -498,7 +498,7 @@ export default function CreateEquipmentPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-lg bg-[#FF5A00] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving ? "Đang lưu..." : "Lưu thiết bị"}
               </button>
