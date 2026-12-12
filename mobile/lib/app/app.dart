@@ -19,6 +19,7 @@ import '../features/provider/screens/provider_consumables_screen.dart';
 
 import '../features/provider/services/creative_space_service.dart';
 import '../features/provider/services/resource_service.dart';
+import '../features/discovery/services/discovery_service.dart';
 
 class FilmPhotographyApp extends StatelessWidget {
   const FilmPhotographyApp({super.key});
@@ -65,8 +66,11 @@ class FilmPhotographyApp extends StatelessWidget {
         '/forgot-password': (context) =>
             const ForgotPasswordScreen(),
 
-        '/discovery': (context) =>
-            const DiscoveryScreen(),
+        '/discovery': (context) => DiscoveryScreen(
+              service: DiscoveryService(
+                apiClient: _apiClient,
+              ),
+            ),
 
         '/provider': (context) => ProviderHomeScreen(
               authService: _authService,

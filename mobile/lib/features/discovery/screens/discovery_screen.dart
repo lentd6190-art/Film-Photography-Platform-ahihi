@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import '../services/discovery_service.dart';
 import '../models/creative_space.dart';
+import 'creative_space_detail_screen.dart';
 
 class DiscoveryScreen extends StatefulWidget {
-  const DiscoveryScreen({super.key});
+  final DiscoveryService service;
+
+  const DiscoveryScreen({
+    super.key,
+    required this.service,
+  });
 
   @override
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
@@ -12,7 +18,7 @@ class DiscoveryScreen extends StatefulWidget {
 class _DiscoveryScreenState extends State<DiscoveryScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  final DiscoveryService _discoveryService = DiscoveryService();
+  DiscoveryService get _discoveryService => widget.service;
 
   List<CreativeSpace> _spaces = [];
 
@@ -691,9 +697,21 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         ),
                         margin: const EdgeInsets.only(bottom: 16),
                         clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CreativeSpaceDetailScreen(
+                                  space: space,
+                                ),
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
@@ -756,6 +774,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                               ),
                             ],
                           ),
+                        ),
                         ),
                       );
                         },
