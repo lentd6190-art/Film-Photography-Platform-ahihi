@@ -1,16 +1,18 @@
-version: '3.8'
+﻿version: '3.8'
 
 services:
   ai-service:
     build: ./ai-service
     container_name: film_photo_ai_service
     restart: always
-    ports:
-      - "8001:8001"
     environment:
       - PORT=8001
+    expose:
+      - "8001"
     volumes:
       - ./ai-service/app/knowledge_base:/app/app/knowledge_base
+    networks:
+      - film_network
 
   postgres-db:
     image: postgres:16-alpine
@@ -62,6 +64,13 @@ services:
   gateway:
     build:
       context: ./gateway
+    environment:
+      ReverseProxy__Clusters__identity-cluster__Destinations__identity__Address: ${IDENTITY_SERVICE_URL:-http://identity:8080/}
+      ReverseProxy__Clusters__resource-cluster__Destinations__resource__Address: ${RESOURCE_SERVICE_URL:-http://resource:8080/}
+      ReverseProxy__Clusters__booking-cluster__Destinations__booking__Address: ${BOOKING_SERVICE_URL:-http://booking:8080/}
+      ReverseProxy__Clusters__payment-cluster__Destinations__payment__Address: ${PAYMENT_SERVICE_URL:-http://payment:8080/}
+      ReverseProxy__Clusters__community-cluster__Destinations__community__Address: ${COMMUNITY_SERVICE_URL:-http://community:8080/}
+      ReverseProxy__Clusters__ai-cluster__Destinations__ai__Address: ${AI_SERVICE_URL:-http://ai-service:8001/}
     ports:
       - "5000:8080"
     depends_on:
@@ -69,8 +78,8 @@ services:
       - resource
       - booking
       - payment
+      - ai-service
       - community
-      - ai
     networks:
       - film_network
 
@@ -81,8 +90,6 @@ services:
       DB_URL: jdbc:postgresql://postgres-db:5432/resource_db
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
-    ports:
-      - "8081:8080"
     expose:
       - "8080"
     networks:
