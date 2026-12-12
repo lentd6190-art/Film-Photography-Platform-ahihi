@@ -1,13 +1,24 @@
+
 import 'package:flutter/material.dart';
 
 import '../core/network/api_client.dart';
 import '../core/storage/token_storage.dart';
+
 import '../features/auth/services/auth_service.dart';
 import '../features/auth/screens/forgot_password_screen.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/register_screen.dart';
 import '../features/auth/screens/splash_screen.dart';
+
 import '../features/discovery/screens/discovery_screen.dart';
+
+import '../features/provider/screens/provider_home_screen.dart';
+import '../features/provider/screens/provider_creative_spaces_screen.dart';
+import '../features/provider/screens/provider_equipment_screen.dart';
+import '../features/provider/screens/provider_consumables_screen.dart';
+
+import '../features/provider/services/creative_space_service.dart';
+import '../features/provider/services/resource_service.dart';
 
 class FilmPhotographyApp extends StatelessWidget {
   const FilmPhotographyApp({super.key});
@@ -24,6 +35,9 @@ class FilmPhotographyApp extends StatelessWidget {
     tokenStorage: _tokenStorage,
   );
 
+  static final ResourceService _resourceService =
+      ResourceService(apiClient: _apiClient);
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -39,10 +53,42 @@ class FilmPhotographyApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (context) => const SplashScreen(),
-        '/login': (context) => LoginScreen(authService: _authService),
-        '/register': (context) => RegisterScreen(authService: _authService),
-        '/forgot-password': (context) => const ForgotPasswordScreen(),
-        '/discovery': (context) => const DiscoveryScreen(),
+
+        '/login': (context) => LoginScreen(
+              authService: _authService,
+            ),
+
+        '/register': (context) => RegisterScreen(
+              authService: _authService,
+            ),
+
+        '/forgot-password': (context) =>
+            const ForgotPasswordScreen(),
+
+        '/discovery': (context) =>
+            const DiscoveryScreen(),
+
+        '/provider': (context) => ProviderHomeScreen(
+              authService: _authService,
+              apiClient: _apiClient,
+            ),
+
+        '/provider/creative-spaces': (context) =>
+            ProviderCreativeSpacesScreen(
+              service: CreativeSpaceService(
+                apiClient: _apiClient,
+              ),
+            ),
+
+        '/provider/equipment': (context) =>
+            ProviderEquipmentScreen(
+              service: _resourceService,
+            ),
+
+        '/provider/consumables': (context) =>
+            ProviderConsumablesScreen(
+              service: _resourceService,
+            ),
       },
     );
   }
