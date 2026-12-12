@@ -1,263 +1,314 @@
-﻿"use client";
+﻿
+"use client";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import { providerInventoryLocalService } from "@/services/provider-inventory.local.service";
+import {
+  providerInventoryLocalService,
+} from "@/services/provider-inventory.local.service";
 import type { ConsumableFormData } from "@/types/provider-inventory";
+
+const inputClass =
+  "w-full rounded-lg border border-[#DCCBBB] bg-white px-4 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FF5A00]/10";
+
+const parseList = (value: string): string[] =>
+  [...new Set(
+    value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )];
 
 export default function CreateConsumablePage() {
   const router = useRouter();
 
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [stockQuantity, setStockQuantity] = useState("0");
-  const [reorderLevel, setReorderLevel] = useState("0");
-  const [unitPrice, setUnitPrice] = useState("");
-  const [unit, setUnit] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
-  const [message, setMessage] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    category: "",
+    description: "",
+    stockQuantity: "0",
+    reorderLevel: "0",
+    unitPrice: "0",
+    unit: "",
+    expiryDate: "",
+    relatedServiceIds: "",
+    packageCompatibility: "",
+  });
+
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const updateField = (
+    field: keyof typeof form,
+    value: string,
+  ) => {
+    setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setMessage("");
+    setError("");
 
-    const stock = Number(stockQuantity);
-    const reorder = Number(reorderLevel);
-    const price = Number(unitPrice);
+    const stockQuantity = Number(form.stockQuantity);
+    const reorderLevel = Number(form.reorderLevel);
+    const unitPrice = Number(form.unitPrice);
 
-    if (!name.trim()) {
-      setMessage("Vui lòng nhập tên vật tư.");
+    if (!form.name.trim()) {
+      setError("Vui lòng nhập tên vật tư.");
+      return;
+    }
+
+    if (!form.unit.trim()) {
+      setError("Vui lòng nhập đơn vị tính.");
       return;
     }
 
     if (
-      !Number.isInteger(stock) ||
-      !Number.isInteger(reorder) ||
-      stock < 0 ||
-      reorder < 0
+      !Number.isSafeInteger(stockQuantity) ||
+      stockQuantity < 0
     ) {
-      setMessage(
-        "Số lượng tồn kho và ngưỡng nhập thêm phải là số nguyên không âm.",
-      );
+      setError("Số lượng tồn kho phải là số nguyên không âm.");
       return;
     }
 
-    if (unitPrice.trim() === "" || !Number.isFinite(price) || price < 0) {
-      setMessage("Vui lòng nhập đơn giá hợp lệ, không được âm.");
+    if (
+      !Number.isSafeInteger(reorderLevel) ||
+      reorderLevel < 0
+    ) {
+      setError("Mức tồn kho tối thiểu phải là số nguyên không âm.");
       return;
     }
 
-    if (!unit.trim()) {
-      setMessage("Vui lòng nhập đơn vị tính.");
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      setError("Đơn giá phải là số hợp lệ không âm.");
       return;
     }
 
     const data: ConsumableFormData = {
-      name: name.trim(),
-      description: description.trim(),
-      stockQuantity: stock,
-      reorderLevel: reorder,
-      unitPrice: price,
-      unit: unit.trim(),
-      expiryDate,
+      name: form.name.trim(),
+      category: form.category.trim(),
+      description: form.description.trim(),
+      stockQuantity,
+      reorderLevel,
+      unitPrice,
+      unit: form.unit.trim(),
+      expiryDate: form.expiryDate,
       status: "ACTIVE",
+      relatedServiceIds: parseList(form.relatedServiceIds),
+      packageCompatibility: parseList(form.packageCompatibility),
+      stockMovements: [],
     };
 
+    setSaving(true);
+
     try {
-      setSaving(true);
-
       await providerInventoryLocalService.createConsumable(data);
-
       router.push("/dashboard/provider/consumables");
     } catch {
-      setMessage("Không thể lưu vật tư. Vui lòng thử lại.");
+      setError("Không thể tạo vật tư. Vui lòng thử lại.");
       setSaving(false);
     }
-  }
+  };
 
   return (
     <ProtectedRoute allowedRoles={["SERVICE_PROVIDER"]}>
       <DashboardLayout title="Thêm vật tư tiêu hao">
-        <div className="mx-auto max-w-3xl space-y-6">
+        <main className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
           <div>
             <Link
               href="/dashboard/provider/consumables"
-              className="text-sm font-medium text-blue-600 hover:text-blue-700"
+              className="text-sm font-medium text-[#E94F00] hover:underline"
             >
-              ← Quay lại danh sách vật tư
+              ← Quay lại danh sách
             </Link>
 
-            <h1 className="mt-4 text-2xl font-bold text-gray-900">
-              Thêm vật tư tiêu hao mới
+            <h1 className="mt-3 text-2xl font-bold text-[#49382D]">
+              Thêm vật tư tiêu hao
             </h1>
-
-            <p className="mt-1 text-sm text-gray-500">
-              Nhập thông tin và thiết lập mức tồn kho cho vật tư.
+            <p className="mt-1 text-sm text-[#806F62]">
+              Nhập thông tin vật tư và thiết lập mức tồn kho.
             </p>
           </div>
 
           <form
             onSubmit={handleSubmit}
-            className="space-y-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+            className="space-y-6 rounded-xl border border-[#E9DED2] bg-white p-5 md:p-6"
           >
             <section className="space-y-4">
-              <h2 className="border-b border-gray-100 pb-3 text-lg font-semibold text-gray-900">
+              <h2 className="font-semibold text-[#49382D]">
                 Thông tin cơ bản
               </h2>
 
-              <div>
-                <label htmlFor="name" className="mb-1 block text-sm font-medium text-gray-700">
-                  Tên vật tư *
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Tên vật tư <span className="text-red-500">*</span>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={(event) =>
+                      updateField("name", event.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="Ví dụ: Film Kodak ColorPlus 200"
+                  />
                 </label>
-                <input
-                  id="name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                  maxLength={150}
-                  placeholder="Ví dụ: Film Kodak Portra 400"
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
+
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Danh mục
+                  <input
+                    value={form.category}
+                    onChange={(event) =>
+                      updateField("category", event.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="Ví dụ: FILM, PHOTO_PAPER"
+                  />
+                </label>
               </div>
 
-              <div>
-                <label htmlFor="description" className="mb-1 block text-sm font-medium text-gray-700">
-                  Mô tả
-                </label>
+              <label className="block space-y-1.5 text-sm text-[#49382D]">
+                Mô tả
                 <textarea
-                  id="description"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
                   rows={3}
-                  maxLength={1000}
+                  value={form.description}
+                  onChange={(event) =>
+                    updateField("description", event.target.value)
+                  }
+                  className={inputClass}
                   placeholder="Mô tả thông tin vật tư..."
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
-              </div>
+              </label>
             </section>
 
+            <div className="border-t border-[#E9DED2]" />
+
             <section className="space-y-4">
-              <h2 className="border-b border-gray-100 pb-3 text-lg font-semibold text-gray-900">
-                Quản lý tồn kho
+              <h2 className="font-semibold text-[#49382D]">
+                Thông tin kho và giá
               </h2>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="stockQuantity" className="mb-1 block text-sm font-medium text-gray-700">
-                    Số lượng tồn kho *
-                  </label>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Số lượng tồn kho
                   <input
-                    id="stockQuantity"
                     type="number"
                     min="0"
                     step="1"
                     required
-                    value={stockQuantity}
-                    onChange={(event) => setStockQuantity(event.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    value={form.stockQuantity}
+                    onChange={(event) =>
+                      updateField("stockQuantity", event.target.value)
+                    }
+                    className={inputClass}
                   />
-                </div>
+                </label>
 
-                <div>
-                  <label htmlFor="reorderLevel" className="mb-1 block text-sm font-medium text-gray-700">
-                    Ngưỡng cần nhập thêm *
-                  </label>
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Mức tồn kho tối thiểu
                   <input
-                    id="reorderLevel"
                     type="number"
                     min="0"
                     step="1"
                     required
-                    value={reorderLevel}
-                    onChange={(event) => setReorderLevel(event.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    value={form.reorderLevel}
+                    onChange={(event) =>
+                      updateField("reorderLevel", event.target.value)
+                    }
+                    className={inputClass}
                   />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Cảnh báo khi số lượng tồn kho bằng hoặc thấp hơn ngưỡng này.
-                  </p>
-                </div>
-              </div>
-            </section>
+                </label>
 
-            <section className="space-y-4">
-              <h2 className="border-b border-gray-100 pb-3 text-lg font-semibold text-gray-900">
-                Giá và hạn sử dụng
-              </h2>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="unitPrice" className="mb-1 block text-sm font-medium text-gray-700">
-                    Đơn giá (VNĐ) *
-                  </label>
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Đơn giá (VNĐ)
                   <input
-                    id="unitPrice"
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any"
                     required
-                    value={unitPrice}
-                    onChange={(event) => setUnitPrice(event.target.value)}
-                    placeholder="Ví dụ: 180000"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    value={form.unitPrice}
+                    onChange={(event) =>
+                      updateField("unitPrice", event.target.value)
+                    }
+                    className={inputClass}
                   />
-                </div>
+                </label>
 
-                <div>
-                  <label htmlFor="unit" className="mb-1 block text-sm font-medium text-gray-700">
-                    Đơn vị tính *
-                  </label>
+                <label className="space-y-1.5 text-sm text-[#49382D]">
+                  Đơn vị tính <span className="text-red-500">*</span>
                   <input
-                    id="unit"
-                    value={unit}
-                    onChange={(event) => setUnit(event.target.value)}
-                    maxLength={50}
                     required
-                    placeholder="Cuộn, hộp, chiếc..."
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    value={form.unit}
+                    onChange={(event) =>
+                      updateField("unit", event.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="Ví dụ: cuộn, tờ, chai"
                   />
-                </div>
+                </label>
 
-                <div className="sm:col-span-2">
-                  <label htmlFor="expiryDate" className="mb-1 block text-sm font-medium text-gray-700">
-                    Ngày hết hạn
-                  </label>
+                <label className="space-y-1.5 text-sm text-[#49382D] md:col-span-2">
+                  Hạn sử dụng
                   <input
-                    id="expiryDate"
                     type="date"
-                    value={expiryDate}
-                    onChange={(event) => setExpiryDate(event.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    value={form.expiryDate}
+                    onChange={(event) =>
+                      updateField("expiryDate", event.target.value)
+                    }
+                    className={inputClass}
                   />
-                </div>
+                </label>
               </div>
             </section>
 
-            {message && (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-              >
-                {message}
+            <div className="border-t border-[#E9DED2]" />
+
+            <section className="space-y-4">
+              <h2 className="font-semibold text-[#49382D]">
+                Liên kết dịch vụ và gói dịch vụ
+              </h2>
+
+              <label className="block space-y-1.5 text-sm text-[#49382D]">
+                ID dịch vụ liên quan
+                <input
+                  value={form.relatedServiceIds}
+                  onChange={(event) =>
+                    updateField("relatedServiceIds", event.target.value)
+                  }
+                  className={inputClass}
+                  placeholder="Nhập các ID, phân cách bằng dấu phẩy"
+                />
+              </label>
+
+              <label className="block space-y-1.5 text-sm text-[#49382D]">
+                Gói dịch vụ tương thích
+                <input
+                  value={form.packageCompatibility}
+                  onChange={(event) =>
+                    updateField("packageCompatibility", event.target.value)
+                  }
+                  className={inputClass}
+                  placeholder="Nhập tên hoặc ID gói, phân cách bằng dấu phẩy"
+                />
+              </label>
+
+              <p className="text-xs text-[#806F62]">
+                Có thể nhập nhiều giá trị, phân cách bằng dấu phẩy.
+              </p>
+            </section>
+
+            {error && (
+              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {error}
               </div>
             )}
 
-            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-              <p className="font-semibold">Chế độ lưu dữ liệu kiểm thử</p>
-              <p className="mt-1">
-                Dữ liệu được lưu trên trình duyệt bằng localStorage.
-                Chưa gửi dữ liệu lên Resource API.
-              </p>
-            </div>
-
-            <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+            <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E9DED2] pt-5 sm:flex-row">
               <Link
                 href="/dashboard/provider/consumables"
-                className="rounded-lg border border-gray-300 px-5 py-2.5 text-center text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="rounded-lg border border-[#DCCBBB] px-5 py-2.5 text-center text-sm font-semibold text-[#49382D] hover:bg-[#F8F1E7]"
               >
                 Hủy
               </Link>
@@ -265,13 +316,18 @@ export default function CreateConsumablePage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-lg bg-[#FF5A00] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#E94F00] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {saving ? "Đang lưu..." : "Thêm vật tư"}
+                {saving ? "Đang lưu..." : "Tạo vật tư"}
               </button>
             </div>
           </form>
-        </div>
+
+          <p className="text-xs text-[#806F62]">
+            Dữ liệu vật tư được xử lý qua service FPP70; một số thông tin bổ sung
+            có thể được lưu cục bộ để phục vụ kiểm thử.
+          </p>
+        </main>
       </DashboardLayout>
     </ProtectedRoute>
   );
