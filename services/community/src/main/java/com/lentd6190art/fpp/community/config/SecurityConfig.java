@@ -53,6 +53,7 @@ public class SecurityConfig {
                                                 .permitAll()
 
                                                 // Articles
+                                                .requestMatchers(HttpMethod.GET, "/api/search").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/articles/mine").authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/api/articles").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/articles/*").permitAll()
