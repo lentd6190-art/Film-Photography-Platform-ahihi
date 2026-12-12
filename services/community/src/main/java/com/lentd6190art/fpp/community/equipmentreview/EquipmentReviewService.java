@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.community.equipmentreview;
 
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,9 +18,13 @@ import java.util.UUID;
 public class EquipmentReviewService {
 
     private final EquipmentReviewRepository reviewRepository;
+    private final ContentModerationAuditService auditService;
 
-    public EquipmentReviewService(EquipmentReviewRepository reviewRepository) {
+    public EquipmentReviewService(
+            EquipmentReviewRepository reviewRepository,
+            ContentModerationAuditService auditService) {
         this.reviewRepository = reviewRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -26,7 +32,10 @@ public class EquipmentReviewService {
             UUID resourceId,
             Pageable pageable) {
 
-        return reviewRepository.findByResourceId(resourceId, pageable)
+        return reviewRepository.findByResourceIdAndStatus(
+                        resourceId,
+                        EquipmentReviewStatus.PUBLISHED,
+                        pageable)
                 .map(this::toResponse);
     }
 
@@ -75,7 +84,7 @@ public class EquipmentReviewService {
             Authentication authentication) {
 
         EquipmentReview review = findReview(id);
-        requireOwnerOrAdmin(review, authentication);
+        requireOwner(review, authentication);
 
         if (!review.getResourceId().equals(request.resourceId())) {
             throw new ResponseStatusException(
@@ -86,6 +95,11 @@ public class EquipmentReviewService {
         review.setRating(request.rating());
         review.setComment(normalizeComment(request.comment()));
 
+        // Edited reviews must be approved again before becoming public.
+        if (review.getStatus() == EquipmentReviewStatus.PUBLISHED) {
+            review.setStatus(EquipmentReviewStatus.DRAFT);
+        }
+
         return toResponse(reviewRepository.save(review));
     }
 
@@ -94,8 +108,44 @@ public class EquipmentReviewService {
             Authentication authentication) {
 
         EquipmentReview review = findReview(id);
-        requireOwnerOrAdmin(review, authentication);
+        requireOwner(review, authentication);
         reviewRepository.delete(review);
+    }
+
+    public EquipmentReviewResponse updateStatus(
+            UUID id,
+            EquipmentReviewStatusRequest request,
+            Authentication authentication) {
+
+        UUID moderatorId = currentUserId(authentication);
+        requireAdmin(authentication);
+
+        EquipmentReview review = findReview(id);
+        EquipmentReviewStatus newStatus = request.status();
+
+        if (newStatus != EquipmentReviewStatus.PUBLISHED
+                && newStatus != EquipmentReviewStatus.HIDDEN
+                && newStatus != EquipmentReviewStatus.REJECTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unsupported moderation status");
+        }
+
+        EquipmentReviewStatus previousStatus = review.getStatus();
+
+        if (previousStatus != newStatus) {
+            review.setStatus(newStatus);
+
+            auditService.record(
+                    ModeratedContentType.EQUIPMENT_REVIEW,
+                    review.getId(),
+                    previousStatus.name(),
+                    newStatus.name(),
+                    moderatorId,
+                    request.reason());
+        }
+
+        return toResponse(reviewRepository.save(review));
     }
 
     private EquipmentReview findReview(UUID id) {
@@ -119,17 +169,25 @@ public class EquipmentReviewService {
         }
     }
 
-    private void requireOwnerOrAdmin(
+    private void requireOwner(
             EquipmentReview review,
             Authentication authentication) {
 
         UUID userId = currentUserId(authentication);
 
-        boolean isAdmin = authentication.getAuthorities().stream()
+        if (!review.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private void requireAdmin(Authentication authentication) {
+        boolean isAdmin = authentication != null
+                && authentication.getAuthorities() != null
+                && authentication.getAuthorities().stream()
                 .anyMatch(authority ->
                         authority.getAuthority().equals("ROLE_ADMIN"));
 
-        if (!isAdmin && !review.getUserId().equals(userId)) {
+        if (!isAdmin) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }

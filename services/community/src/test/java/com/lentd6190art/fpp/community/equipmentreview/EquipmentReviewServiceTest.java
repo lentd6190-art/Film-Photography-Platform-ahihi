@@ -1,8 +1,12 @@
 package com.lentd6190art.fpp.community.equipmentreview;
 
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -16,217 +20,355 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import static org.mockito.Mockito.doReturn;
 
 class EquipmentReviewServiceTest {
 
-        private EquipmentReviewRepository reviewRepository;
-        private EquipmentReviewService reviewService;
+    private EquipmentReviewRepository reviewRepository;
+    private ContentModerationAuditService auditService;
+    private EquipmentReviewService reviewService;
 
-        private final UUID ownerId = UUID.randomUUID();
-        private final UUID otherUserId = UUID.randomUUID();
-        private final UUID adminId = UUID.randomUUID();
-        private final UUID resourceId = UUID.randomUUID();
-        private final UUID reviewId = UUID.randomUUID();
+    private final UUID ownerId = UUID.randomUUID();
+    private final UUID otherUserId = UUID.randomUUID();
+    private final UUID adminId = UUID.randomUUID();
+    private final UUID resourceId = UUID.randomUUID();
+    private final UUID reviewId = UUID.randomUUID();
 
-        @BeforeEach
-        void setUp() {
-                reviewRepository = mock(EquipmentReviewRepository.class);
-                reviewService = new EquipmentReviewService(reviewRepository);
-        }
+    @BeforeEach
+    void setUp() {
+        reviewRepository = mock(EquipmentReviewRepository.class);
+        auditService = mock(ContentModerationAuditService.class);
+        reviewService = new EquipmentReviewService(reviewRepository, auditService);
+    }
 
-        @Test
-        void createReview_shouldSaveReviewForAuthenticatedUser() {
-                Authentication authentication = authentication(ownerId);
+    @Test
+    void getResourceReviews_shouldReturnOnlyPublishedReviews() {
+        EquipmentReview review = existingReview(ownerId);
+        review.setStatus(EquipmentReviewStatus.PUBLISHED);
 
-                when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
-                                .thenReturn(false);
+        when(reviewRepository.findByResourceIdAndStatus(
+                resourceId,
+                EquipmentReviewStatus.PUBLISHED,
+                PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(review)));
 
-                when(reviewRepository.saveAndFlush(any(EquipmentReview.class)))
-                                .thenAnswer(invocation -> {
-                                        EquipmentReview review = invocation.getArgument(0);
-                                        ReflectionTestUtils.setField(review, "id", reviewId);
-                                        return review;
-                                });
+        var result = reviewService.getResourceReviews(
+                resourceId,
+                PageRequest.of(0, 10));
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 5,
-                                "  Excellent camera  ");
+        assertEquals(1, result.getTotalElements());
+        verify(reviewRepository).findByResourceIdAndStatus(
+                resourceId,
+                EquipmentReviewStatus.PUBLISHED,
+                PageRequest.of(0, 10));
+        verify(reviewRepository, never()).findByResourceId(any(), any());
+    }
 
-                EquipmentReviewResponse response = reviewService.createReview(request, authentication);
+    @Test
+    void createReview_shouldSaveReviewForAuthenticatedUser() {
+        Authentication authentication = authentication(ownerId);
 
-                assertEquals(reviewId, response.id());
-                assertEquals(ownerId, response.userId());
-                assertEquals(resourceId, response.resourceId());
-                assertEquals((short) 5, response.rating());
-                assertEquals("Excellent camera", response.comment());
+        when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
+                .thenReturn(false);
 
-                verify(reviewRepository).saveAndFlush(any(EquipmentReview.class));
-        }
+        when(reviewRepository.saveAndFlush(any(EquipmentReview.class)))
+                .thenAnswer(invocation -> {
+                    EquipmentReview review = invocation.getArgument(0);
+                    ReflectionTestUtils.setField(review, "id", reviewId);
+                    return review;
+                });
 
-        @Test
-        void createReview_shouldRejectDuplicateReview() {
-                Authentication authentication = authentication(ownerId);
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 5, "  Excellent camera  ");
 
-                when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
-                                .thenReturn(true);
+        EquipmentReviewResponse response = reviewService.createReview(
+                request, authentication);
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 4, "Good");
+        assertEquals(reviewId, response.id());
+        assertEquals(ownerId, response.userId());
+        assertEquals(resourceId, response.resourceId());
+        assertEquals((short) 5, response.rating());
+        assertEquals("Excellent camera", response.comment());
 
-                ResponseStatusException exception = assertThrows(
-                                ResponseStatusException.class,
-                                () -> reviewService.createReview(request, authentication));
+        verify(reviewRepository).saveAndFlush(any(EquipmentReview.class));
+    }
 
-                assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-                verify(reviewRepository, never()).saveAndFlush(any());
-        }
+    @Test
+    void createReview_shouldRejectDuplicateReview() {
+        Authentication authentication = authentication(ownerId);
 
-        @Test
-        void createReview_shouldHandleConcurrentDuplicateConstraintViolation() {
-                Authentication authentication = authentication(ownerId);
+        when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
+                .thenReturn(true);
 
-                when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
-                                .thenReturn(false);
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 4, "Good");
 
-                when(reviewRepository.saveAndFlush(any(EquipmentReview.class)))
-                                .thenThrow(new DataIntegrityViolationException("Duplicate review"));
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.createReview(request, authentication));
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 4, "Good");
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verify(reviewRepository, never()).saveAndFlush(any());
+    }
 
-                ResponseStatusException exception = assertThrows(
-                                ResponseStatusException.class,
-                                () -> reviewService.createReview(request, authentication));
+    @Test
+    void createReview_shouldHandleConcurrentDuplicateConstraintViolation() {
+        Authentication authentication = authentication(ownerId);
 
-                assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        }
+        when(reviewRepository.existsByUserIdAndResourceId(ownerId, resourceId))
+                .thenReturn(false);
 
-        @Test
-        void updateReview_shouldAllowOwner() {
-                Authentication authentication = authentication(ownerId);
-                EquipmentReview review = existingReview(ownerId);
+        when(reviewRepository.saveAndFlush(any(EquipmentReview.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate review"));
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
-                when(reviewRepository.save(review)).thenReturn(review);
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 4, "Good");
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 3, "Updated comment");
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.createReview(request, authentication));
 
-                EquipmentReviewResponse response = reviewService.updateReview(reviewId, request, authentication);
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
 
-                assertEquals((short) 3, response.rating());
-                assertEquals("Updated comment", response.comment());
-                verify(reviewRepository).save(review);
-        }
+    @Test
+    void updateReview_shouldAllowOwner() {
+        Authentication authentication = authentication(ownerId);
+        EquipmentReview review = existingReview(ownerId);
 
-        @Test
-        void updateReview_shouldRejectOtherUser() {
-                Authentication authentication = authentication(otherUserId);
-                EquipmentReview review = existingReview(ownerId);
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.save(review)).thenReturn(review);
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 3, "Updated comment");
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 3, "Updated");
+        EquipmentReviewResponse response = reviewService.updateReview(
+                reviewId, request, authentication);
 
-                ResponseStatusException exception = assertThrows(
-                                ResponseStatusException.class,
-                                () -> reviewService.updateReview(reviewId, request, authentication));
+        assertEquals((short) 3, response.rating());
+        assertEquals("Updated comment", response.comment());
+        verify(reviewRepository).save(review);
+    }
 
-                assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
-                verify(reviewRepository, never()).save(any());
-        }
+    @Test
+    void updateReview_shouldResetPublishedReviewToDraft() {
+        Authentication authentication = authentication(ownerId);
+        EquipmentReview review = existingReview(ownerId);
+        review.setStatus(EquipmentReviewStatus.PUBLISHED);
 
-        @Test
-        void updateReview_shouldAllowAdmin() {
-                Authentication authentication = adminAuthentication(adminId);
-                EquipmentReview review = existingReview(ownerId);
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.save(review)).thenReturn(review);
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
-                when(reviewRepository.save(review)).thenReturn(review);
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 4, "Edited after publication");
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(resourceId, (short) 4, "Admin update");
+        reviewService.updateReview(reviewId, request, authentication);
 
-                EquipmentReviewResponse response = reviewService.updateReview(reviewId, request, authentication);
+        assertEquals(EquipmentReviewStatus.DRAFT, review.getStatus());
+        verify(reviewRepository).save(review);
+    }
 
-                assertEquals((short) 4, response.rating());
-                verify(reviewRepository).save(review);
-        }
+    @Test
+    void updateReview_shouldRejectOtherUser() {
+        Authentication authentication = authentication(otherUserId);
+        EquipmentReview review = existingReview(ownerId);
 
-        @Test
-        void updateReview_shouldRejectChangingResource() {
-                Authentication authentication = authentication(ownerId);
-                EquipmentReview review = existingReview(ownerId);
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 3, "Updated");
 
-                EquipmentReviewRequest request = new EquipmentReviewRequest(UUID.randomUUID(), (short) 4, "Updated");
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.updateReview(reviewId, request, authentication));
 
-                ResponseStatusException exception = assertThrows(
-                                ResponseStatusException.class,
-                                () -> reviewService.updateReview(reviewId, request, authentication));
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(reviewRepository, never()).save(any());
+    }
 
-                assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
-                verify(reviewRepository, never()).save(any());
-        }
+    @Test
+    void updateReview_shouldRejectAdminEditingAnotherUsersReview() {
+        Authentication authentication = adminAuthentication(adminId);
+        EquipmentReview review = existingReview(ownerId);
 
-        @Test
-        void deleteReview_shouldAllowOwner() {
-                Authentication authentication = authentication(ownerId);
-                EquipmentReview review = existingReview(ownerId);
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                resourceId, (short) 4, "Admin update");
 
-                reviewService.deleteReview(reviewId, authentication);
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.updateReview(reviewId, request, authentication));
 
-                verify(reviewRepository).delete(review);
-        }
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(reviewRepository, never()).save(any());
+    }
 
-        @Test
-        void deleteReview_shouldRejectOtherUser() {
-                Authentication authentication = authentication(otherUserId);
-                EquipmentReview review = existingReview(ownerId);
+    @Test
+    void updateReview_shouldRejectChangingResource() {
+        Authentication authentication = authentication(ownerId);
+        EquipmentReview review = existingReview(ownerId);
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
 
-                ResponseStatusException exception = assertThrows(
-                                ResponseStatusException.class,
-                                () -> reviewService.deleteReview(reviewId, authentication));
+        EquipmentReviewRequest request = new EquipmentReviewRequest(
+                UUID.randomUUID(), (short) 4, "Updated");
 
-                assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
-                verify(reviewRepository, never()).delete(any());
-        }
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.updateReview(reviewId, request, authentication));
 
-        @Test
-        void deleteReview_shouldAllowAdmin() {
-                Authentication authentication = adminAuthentication(adminId);
-                EquipmentReview review = existingReview(ownerId);
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(reviewRepository, never()).save(any());
+    }
 
-                when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+    @Test
+    void deleteReview_shouldAllowOwner() {
+        Authentication authentication = authentication(ownerId);
+        EquipmentReview review = existingReview(ownerId);
 
-                reviewService.deleteReview(reviewId, authentication);
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
 
-                verify(reviewRepository).delete(review);
-        }
+        reviewService.deleteReview(reviewId, authentication);
 
-        private EquipmentReview existingReview(UUID userId) {
-                EquipmentReview review = new EquipmentReview();
-                ReflectionTestUtils.setField(review, "id", reviewId);
-                review.setUserId(userId);
-                review.setResourceId(resourceId);
-                review.setRating((short) 5);
-                review.setComment("Original comment");
-                return review;
-        }
+        verify(reviewRepository).delete(review);
+    }
 
-        private Authentication authentication(UUID userId) {
-                Authentication authentication = mock(Authentication.class);
-                when(authentication.getPrincipal()).thenReturn(userId.toString());
-                doReturn(List.of()).when(authentication).getAuthorities();
-                return authentication;
-        }
+    @Test
+    void deleteReview_shouldRejectOtherUser() {
+        Authentication authentication = authentication(otherUserId);
+        EquipmentReview review = existingReview(ownerId);
 
-        private Authentication adminAuthentication(UUID userId) {
-                Authentication authentication = mock(Authentication.class);
-                when(authentication.getPrincipal()).thenReturn(userId.toString());
-                doReturn(List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
-                                .when(authentication).getAuthorities();
-                return authentication;
-        }
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.deleteReview(reviewId, authentication));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(reviewRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteReview_shouldRejectAdminDeletingAnotherUsersReview() {
+        Authentication authentication = adminAuthentication(adminId);
+        EquipmentReview review = existingReview(ownerId);
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.deleteReview(reviewId, authentication));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(reviewRepository, never()).delete(any());
+    }
+
+    @Test
+    void updateStatus_shouldAllowAdminAndRecordAudit() {
+        Authentication authentication = adminAuthentication(adminId);
+        EquipmentReview review = existingReview(ownerId);
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.save(review)).thenReturn(review);
+
+        EquipmentReviewStatusRequest request = new EquipmentReviewStatusRequest(
+                EquipmentReviewStatus.PUBLISHED, "Approved");
+
+        EquipmentReviewResponse response = reviewService.updateStatus(
+                reviewId, request, authentication);
+
+        assertEquals(reviewId, response.id());
+        assertEquals(EquipmentReviewStatus.PUBLISHED, review.getStatus());
+
+        verify(auditService).record(
+                ModeratedContentType.EQUIPMENT_REVIEW,
+                reviewId,
+                EquipmentReviewStatus.DRAFT.name(),
+                EquipmentReviewStatus.PUBLISHED.name(),
+                adminId,
+                "Approved");
+        verify(reviewRepository).save(review);
+    }
+
+    @Test
+    void updateStatus_shouldRejectNonAdmin() {
+        Authentication authentication = authentication(ownerId);
+        EquipmentReview review = existingReview(ownerId);
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+
+        EquipmentReviewStatusRequest request = new EquipmentReviewStatusRequest(
+                EquipmentReviewStatus.PUBLISHED, "Approve");
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.updateStatus(reviewId, request, authentication));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(reviewRepository, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void updateStatus_shouldRejectDraftAsModerationTarget() {
+        Authentication authentication = adminAuthentication(adminId);
+        EquipmentReview review = existingReview(ownerId);
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+
+        EquipmentReviewStatusRequest request = new EquipmentReviewStatusRequest(
+                EquipmentReviewStatus.DRAFT, null);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> reviewService.updateStatus(reviewId, request, authentication));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(reviewRepository, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void updateStatus_shouldNotRecordAuditWhenStatusDoesNotChange() {
+        Authentication authentication = adminAuthentication(adminId);
+        EquipmentReview review = existingReview(ownerId);
+        review.setStatus(EquipmentReviewStatus.PUBLISHED);
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.save(review)).thenReturn(review);
+
+        EquipmentReviewStatusRequest request = new EquipmentReviewStatusRequest(
+                EquipmentReviewStatus.PUBLISHED, "Already approved");
+
+        reviewService.updateStatus(reviewId, request, authentication);
+
+        verify(auditService, never()).record(
+                any(), any(), any(), any(), any(), any());
+        verify(reviewRepository).save(review);
+    }
+
+    private EquipmentReview existingReview(UUID userId) {
+        EquipmentReview review = new EquipmentReview();
+        ReflectionTestUtils.setField(review, "id", reviewId);
+        review.setUserId(userId);
+        review.setResourceId(resourceId);
+        review.setRating((short) 5);
+        review.setComment("Original comment");
+        return review;
+    }
+
+    private Authentication authentication(UUID userId) {
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getPrincipal()).thenReturn(userId.toString());
+        when(authentication.getAuthorities()).thenReturn(List.of());
+        return authentication;
+    }
+
+    private Authentication adminAuthentication(UUID userId) {
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getPrincipal()).thenReturn(userId.toString());
+        doReturn(List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                .when(authentication).getAuthorities();
+        return authentication;
+    }
 }

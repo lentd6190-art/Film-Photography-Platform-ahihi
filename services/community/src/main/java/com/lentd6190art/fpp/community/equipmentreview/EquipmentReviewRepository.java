@@ -10,6 +10,11 @@ public interface EquipmentReviewRepository extends JpaRepository<EquipmentReview
 
     Page<EquipmentReview> findByResourceId(UUID resourceId, Pageable pageable);
 
+    Page<EquipmentReview> findByResourceIdAndStatus(
+            UUID resourceId,
+            EquipmentReviewStatus status,
+            Pageable pageable);
+
     Page<EquipmentReview> findByUserId(UUID userId, Pageable pageable);
 
     boolean existsByUserIdAndResourceId(UUID userId, UUID resourceId);
