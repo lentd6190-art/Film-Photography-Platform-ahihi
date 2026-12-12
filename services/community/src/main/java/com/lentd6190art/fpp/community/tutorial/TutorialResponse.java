@@ -15,6 +15,7 @@ public record TutorialResponse(
         String description,
         String content,
         ContentStatus status,
+        TutorialContentType contentType,
         List<String> images,
         List<TagResponse> tags,
         Instant createdAt,

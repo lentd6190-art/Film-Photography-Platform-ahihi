@@ -5,6 +5,8 @@ import com.lentd6190art.fpp.community.article.ContentCategoryRepository;
 import com.lentd6190art.fpp.community.article.ContentTag;
 import com.lentd6190art.fpp.community.article.ContentTagRepository;
 import com.lentd6190art.fpp.community.common.enums.ContentStatus;
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -23,22 +25,23 @@ public class TutorialService {
     private final TutorialRepository tutorialRepository;
     private final ContentCategoryRepository categoryRepository;
     private final ContentTagRepository tagRepository;
+    private final ContentModerationAuditService auditService;
 
     public TutorialService(
             TutorialRepository tutorialRepository,
             ContentCategoryRepository categoryRepository,
-            ContentTagRepository tagRepository
-    ) {
+            ContentTagRepository tagRepository,
+            ContentModerationAuditService auditService) {
         this.tutorialRepository = tutorialRepository;
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
     public Page<TutorialResponse> getPublishedTutorials(
             UUID categoryId,
-            Pageable pageable
-    ) {
+            Pageable pageable) {
         Page<Tutorial> tutorials = categoryId == null
                 ? tutorialRepository.findByStatus(ContentStatus.PUBLISHED, pageable)
                 : tutorialRepository.findByStatusAndCategory_Id(
@@ -50,8 +53,7 @@ public class TutorialService {
     @Transactional(readOnly = true)
     public Page<TutorialResponse> getMyTutorials(
             Authentication authentication,
-            Pageable pageable
-    ) {
+            Pageable pageable) {
         UUID userId = currentUserId(authentication);
         return tutorialRepository.findByAuthorId(userId, pageable)
                 .map(this::toResponse);
@@ -70,8 +72,7 @@ public class TutorialService {
 
     public TutorialResponse createTutorial(
             TutorialRequest request,
-            Authentication authentication
-    ) {
+            Authentication authentication) {
         Tutorial tutorial = new Tutorial();
         tutorial.setAuthorId(currentUserId(authentication));
         applyRequest(tutorial, request);
@@ -83,11 +84,15 @@ public class TutorialService {
     public TutorialResponse updateTutorial(
             UUID id,
             TutorialRequest request,
-            Authentication authentication
-    ) {
+            Authentication authentication) {
         Tutorial tutorial = findTutorial(id);
         requireOwnerOrAdmin(tutorial, authentication);
+
         applyRequest(tutorial, request);
+
+        if (tutorial.getStatus() == ContentStatus.PUBLISHED) {
+            tutorial.setStatus(ContentStatus.DRAFT);
+        }
 
         return toResponse(tutorialRepository.save(tutorial));
     }
@@ -95,13 +100,37 @@ public class TutorialService {
     public TutorialResponse updateStatus(
             UUID id,
             TutorialStatusRequest request,
-            Authentication authentication
-    ) {
-        Tutorial tutorial = findTutorial(id);
-        requireOwnerOrAdmin(tutorial, authentication);
-        tutorial.setStatus(request.status());
+            Authentication authentication) {
+        requireAdmin(authentication);
 
-        return toResponse(tutorialRepository.save(tutorial));
+        Tutorial tutorial = findTutorial(id);
+        ContentStatus newStatus = request.status();
+
+        if (newStatus != ContentStatus.PUBLISHED
+                && newStatus != ContentStatus.HIDDEN
+                && newStatus != ContentStatus.REJECTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "ADMIN can only set status to PUBLISHED, HIDDEN or REJECTED");
+        }
+
+        ContentStatus previousStatus = tutorial.getStatus();
+
+        if (previousStatus != newStatus) {
+            UUID moderatorId = currentUserId(authentication);
+            tutorial.setStatus(newStatus);
+            tutorialRepository.save(tutorial);
+
+            auditService.record(
+                    ModeratedContentType.TUTORIAL,
+                    tutorial.getId(),
+                    previousStatus.name(),
+                    newStatus.name(),
+                    moderatorId,
+                    request.reason());
+        }
+
+        return toResponse(tutorial);
     }
 
     public void deleteTutorial(UUID id, Authentication authentication) {
@@ -114,6 +143,9 @@ public class TutorialService {
         tutorial.setTitle(request.title().trim());
         tutorial.setDescription(request.description());
         tutorial.setContent(request.content());
+        tutorial.setContentType(request.contentType() == null
+                ? TutorialContentType.GENERAL
+                : request.contentType());
 
         if (request.categoryId() == null) {
             tutorial.setCategory(null);
@@ -161,10 +193,20 @@ public class TutorialService {
         }
     }
 
+    private void requireAdmin(Authentication authentication) {
+        currentUserId(authentication);
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        if (!isAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
     private void requireOwnerOrAdmin(
             Tutorial tutorial,
-            Authentication authentication
-    ) {
+            Authentication authentication) {
         UUID userId = currentUserId(authentication);
 
         boolean isAdmin = authentication.getAuthorities().stream()
@@ -189,10 +231,10 @@ public class TutorialService {
                 tutorial.getDescription(),
                 tutorial.getContent(),
                 tutorial.getStatus(),
+                tutorial.getContentType(),
                 List.of(tutorial.getImages()),
                 tags,
                 tutorial.getCreatedAt(),
-                tutorial.getUpdatedAt()
-        );
+                tutorial.getUpdatedAt());
     }
 }

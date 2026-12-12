@@ -15,6 +15,7 @@ public record TutorialRequest(
         String content,
         UUID categoryId,
         List<UUID> tagIds,
-        List<@NotBlank String> images
+        List<@NotBlank String> images,
+        TutorialContentType contentType
 ) {
 }

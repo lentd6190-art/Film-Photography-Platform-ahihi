@@ -44,6 +44,10 @@ public class Tutorial {
     @Column(nullable = false, length = 30)
     private ContentStatus status = ContentStatus.DRAFT;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "content_type", nullable = false, length = 40)
+    private TutorialContentType contentType = TutorialContentType.GENERAL;
+
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(nullable = false, columnDefinition = "text[]")
     private String[] images = new String[0];
@@ -113,6 +117,14 @@ public class Tutorial {
 
     public void setStatus(ContentStatus status) {
         this.status = status;
+    }
+
+    public TutorialContentType getContentType() {
+        return contentType;
+    }
+
+    public void setContentType(TutorialContentType contentType) {
+        this.contentType = contentType;
     }
 
     public String[] getImages() {

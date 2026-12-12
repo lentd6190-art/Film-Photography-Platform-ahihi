@@ -1,6 +1,8 @@
 package com.lentd6190art.fpp.community.article;
 
 import com.lentd6190art.fpp.community.common.enums.ContentStatus;
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
+import com.lentd6190art.fpp.community.moderation.ModeratedContentType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -20,14 +22,17 @@ public class ArticleService {
     private final ArticleRepository articleRepository;
     private final ContentCategoryRepository categoryRepository;
     private final ContentTagRepository tagRepository;
+    private final ContentModerationAuditService auditService;
 
     public ArticleService(
             ArticleRepository articleRepository,
             ContentCategoryRepository categoryRepository,
-            ContentTagRepository tagRepository) {
+            ContentTagRepository tagRepository,
+            ContentModerationAuditService auditService) {
         this.articleRepository = articleRepository;
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -74,7 +79,14 @@ public class ArticleService {
             Authentication authentication) {
         Article article = findArticle(id);
         requireOwnerOrAdmin(article, authentication);
+
+        boolean requiresModeration = article.getStatus() == ContentStatus.PUBLISHED;
+
         applyRequest(article, request);
+
+        if (requiresModeration) {
+            article.setStatus(ContentStatus.DRAFT);
+        }
 
         return toResponse(articleRepository.save(article));
     }
@@ -83,18 +95,41 @@ public class ArticleService {
             UUID id,
             ArticleStatusRequest request,
             Authentication authentication) {
-        Article article = findArticle(id);
-        requireOwnerOrAdmin(article, authentication);
+        requireAdmin(authentication);
 
+        Article article = findArticle(id);
         ContentStatus newStatus = request.status();
 
-        if (newStatus == ContentStatus.PUBLISHED
-                && article.getStatus() != ContentStatus.PUBLISHED) {
-            article.setPublishedAt(Instant.now());
+        if (newStatus != ContentStatus.PUBLISHED
+                && newStatus != ContentStatus.HIDDEN
+                && newStatus != ContentStatus.REJECTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "ADMIN can only set status to PUBLISHED, HIDDEN or REJECTED");
         }
 
-        article.setStatus(newStatus);
-        return toResponse(articleRepository.save(article));
+        ContentStatus previousStatus = article.getStatus();
+
+        if (previousStatus != newStatus) {
+            UUID moderatorId = currentUserId(authentication);
+
+            if (newStatus == ContentStatus.PUBLISHED) {
+                article.setPublishedAt(Instant.now());
+            }
+
+            article.setStatus(newStatus);
+            articleRepository.save(article);
+
+            auditService.record(
+                    ModeratedContentType.ARTICLE,
+                    article.getId(),
+                    previousStatus.name(),
+                    newStatus.name(),
+                    moderatorId,
+                    request.reason());
+        }
+
+        return toResponse(article);
     }
 
     public void deleteArticle(UUID id, Authentication authentication) {
@@ -151,6 +186,17 @@ public class ArticleService {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED, "Invalid authenticated user");
+        }
+    }
+
+    private void requireAdmin(Authentication authentication) {
+        currentUserId(authentication);
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        if (!isAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }
 
