@@ -1,6 +1,7 @@
 package com.lentd6190art.fpp.community.discussion;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record DiscussionResponse(
@@ -12,6 +13,7 @@ public record DiscussionResponse(
         String content,
         DiscussionStatus status,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<UUID> tagIds
 ) {
 }

@@ -1,6 +1,8 @@
 package com.lentd6190art.fpp.community.discussion;
 
 import com.lentd6190art.fpp.community.article.ContentCategoryRepository;
+import com.lentd6190art.fpp.community.article.ContentTagRepository;
+import com.lentd6190art.fpp.community.moderation.ContentModerationAuditService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,8 @@ class DiscussionServiceTest {
         private DiscussionRepository discussionRepository;
         private CommentRepository commentRepository;
         private ContentCategoryRepository categoryRepository;
+        private ContentTagRepository tagRepository;
+        private ContentModerationAuditService auditService;
         private DiscussionService service;
 
         private UUID discussionId;
@@ -32,11 +36,15 @@ class DiscussionServiceTest {
                 discussionRepository = mock(DiscussionRepository.class);
                 commentRepository = mock(CommentRepository.class);
                 categoryRepository = mock(ContentCategoryRepository.class);
+                tagRepository = mock(ContentTagRepository.class);
+                auditService = mock(ContentModerationAuditService.class);
 
                 service = new DiscussionService(
                                 discussionRepository,
                                 commentRepository,
-                                categoryRepository);
+                                categoryRepository,
+                                tagRepository,
+                                auditService);
 
                 discussionId = UUID.randomUUID();
                 userId = UUID.randomUUID();
@@ -142,20 +150,22 @@ class DiscussionServiceTest {
         }
 
         @Test
-        void updateStatus_shouldAllowOwnerToPublishDiscussion() {
+        void updateStatus_shouldRejectOwnerPublishingDiscussion() {
                 Discussion discussion = createDiscussion(DiscussionStatus.DRAFT);
 
                 when(discussionRepository.findById(discussionId))
                                 .thenReturn(Optional.of(discussion));
-                when(discussionRepository.save(discussion)).thenReturn(discussion);
 
-                DiscussionResponse response = service.updateStatus(
-                                discussionId,
-                                new DiscussionStatusRequest(DiscussionStatus.PUBLISHED),
-                                authentication(userId));
+                ResponseStatusException exception = assertThrows(
+                                ResponseStatusException.class,
+                                () -> service.updateStatus(
+                                                discussionId,
+                                                new DiscussionStatusRequest(DiscussionStatus.PUBLISHED),
+                                                authentication(userId)));
 
-                assertEquals(DiscussionStatus.PUBLISHED, response.status());
-                verify(discussionRepository).save(discussion);
+                assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+                verify(discussionRepository, never()).save(any());
+                verify(auditService, never()).record(any(), any(), any(), any(), any(), any());
         }
 
         @Test
