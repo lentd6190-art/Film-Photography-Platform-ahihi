@@ -63,6 +63,18 @@ public class CreativeSpaceService {
                 .findAllByProviderId(providerId, pageable)
                 .map(this::toResponse);
     }
+        @Transactional(readOnly = true)
+    public Page<CreativeSpaceResponse> discover(int page, int size) {
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        return creativeSpaceRepository
+                .findAllByStatus("ACTIVE", pageable)
+                .map(this::toResponse);
+    }
 
     @Transactional(readOnly = true)
     public CreativeSpaceResponse getById(

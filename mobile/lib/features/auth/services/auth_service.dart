@@ -1,11 +1,17 @@
+
 import 'package:dio/dio.dart';
+import 'package:jwt_decoder/jwt_decoder.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/token_storage.dart';
 
 class AuthService {
-  AuthService({required ApiClient apiClient, required this._tokenStorage})
-    : _dio = apiClient.dio;
+  AuthService({
+    required ApiClient apiClient,
+    required TokenStorage tokenStorage,
+  })  : _dio = apiClient.dio,
+        _tokenStorage = tokenStorage;
+
   final Dio _dio;
   final TokenStorage _tokenStorage;
 
@@ -15,7 +21,13 @@ class AuthService {
   }) async {
     final response = await _dio.post(
       '/api/identity/v1/auth/login',
-      data: {'email': email, 'password': password},
+      data: {
+        'email': email.trim(),
+        'password': password,
+      },
+      options: Options(
+        extra: {'skipAuth': true},
+      ),
     );
 
     final data = Map<String, dynamic>.from(response.data as Map);
@@ -28,6 +40,21 @@ class AuthService {
     return data;
   }
 
+  List<String> getRolesFromAccessToken(String accessToken) {
+    final decodedToken = JwtDecoder.decode(accessToken);
+    final dynamic roles = decodedToken['roles'];
+
+    if (roles is! List) {
+      throw const FormatException(
+        'Access token does not contain valid roles.',
+      );
+    }
+
+    return roles
+        .map((role) => role.toString().toUpperCase())
+        .toList();
+  }
+
   Future<String> register({
     required String email,
     required String password,
@@ -36,11 +63,14 @@ class AuthService {
     final response = await _dio.post(
       '/api/identity/v1/auth/register',
       data: {
-        'email': email,
+        'email': email.trim(),
         'password': password,
-        'fullName': fullName,
+        'fullName': fullName.trim(),
       },
-      options: Options(responseType: ResponseType.plain),
+      options: Options(
+        responseType: ResponseType.plain,
+        extra: {'skipAuth': true},
+      ),
     );
 
     return response.data.toString();

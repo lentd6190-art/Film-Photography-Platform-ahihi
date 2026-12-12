@@ -62,6 +62,18 @@ public class CreativeSpaceController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/discover")
+    @Operation(summary = "Discover active creative spaces for photographers")
+    public ResponseEntity<Page<CreativeSpaceResponse>> discover(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        Page<CreativeSpaceResponse> response =
+                creativeSpaceService.discover(page, size);
+
+        return ResponseEntity.ok(response);
+    }
+    
     @GetMapping("/{id}")
     @Operation(summary = "Get creative space details")
     public ResponseEntity<CreativeSpaceResponse> getById(

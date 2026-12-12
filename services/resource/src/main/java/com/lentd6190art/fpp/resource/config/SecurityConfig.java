@@ -9,6 +9,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.http.HttpMethod;
 
 @Configuration
 public class SecurityConfig {
@@ -47,6 +48,8 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers("/api/resources/**")
                     .hasRole("SERVICE_PROVIDER")
+                .requestMatchers(HttpMethod.GET, "/api/creative-spaces/discover")
+                    .hasRole("PHOTOGRAPHER")
                 .requestMatchers("/api/creative-spaces/**")
                     .hasRole("SERVICE_PROVIDER")
                 .requestMatchers("/api/service-packages/**")
