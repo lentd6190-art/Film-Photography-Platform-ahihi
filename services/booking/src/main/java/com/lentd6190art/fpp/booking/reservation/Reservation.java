@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.util.Locale;
 
 @Entity
 @Table(name = "reservations")
@@ -33,6 +34,26 @@ public class Reservation {
     // Identity Service user ID. No cross-service foreign key.
     @Column(name = "user_id", nullable = false)
     private UUID photographerId;
+
+    @Column(name = "service_package_id")
+    private UUID servicePackageId;
+
+    @Column(name = "service_package_name", length = 200)
+    private String servicePackageName;
+
+    @Column(name = "service_package_price", precision = 12, scale = 2)
+    private BigDecimal servicePackagePrice;
+
+    @Column(
+            name = "booking_reference",
+            nullable = false,
+            unique = true,
+            length = 32
+    )
+    private String bookingReference;
+
+    @Column(name = "service_package_provider_id")
+    private UUID servicePackageProviderId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -98,6 +119,13 @@ public class Reservation {
         if (totalAmount == null) {
             totalAmount = BigDecimal.ZERO;
         }
+
+        if (bookingReference == null) {
+            bookingReference = UUID.randomUUID()
+                    .toString()
+                    .replace("-", "")
+                    .toUpperCase(Locale.ROOT);
+        }
     }
 
     @PreUpdate
@@ -135,7 +163,33 @@ public class Reservation {
         newResources.forEach(this::addResource);
     }
 
+    public void selectServicePackage(
+            UUID packageId,
+            UUID providerId,
+            String packageName,
+            BigDecimal packagePrice) {
+
+        if (packageId == null
+            || providerId == null
+            || packageName == null
+            || packageName.isBlank()
+            || packagePrice == null
+            || packagePrice.compareTo(BigDecimal.ZERO) < 0) {
+        throw new IllegalArgumentException(
+                "Invalid service package snapshot");
+        }
+
+        this.servicePackageId = packageId;
+        this.servicePackageProviderId = providerId;
+        this.servicePackageName = packageName;
+        this.servicePackagePrice = packagePrice;
+    }
+
     public void recalculateTotalAmount() {
+        if (servicePackageId != null) {
+            totalAmount = servicePackagePrice.setScale(2, RoundingMode.HALF_UP);
+            return;
+        }
         Duration duration = Duration.between(startTime, endTime);
 
         BigDecimal durationInHours = BigDecimal.valueOf(duration.getSeconds())
@@ -167,6 +221,30 @@ public class Reservation {
         this.notes = notes;
     }
 
+    public void addAdditionalCharges(BigDecimal amount) {
+    if (amount == null || amount.compareTo(BigDecimal.ZERO) < 0) {
+        throw new IllegalArgumentException(
+                "Additional charges must be non-negative");
+    }
+
+    BigDecimal updatedTotal;
+
+    try {
+        updatedTotal = totalAmount.add(amount)
+                .setScale(2, RoundingMode.UNNECESSARY);
+    } catch (ArithmeticException exception) {
+        throw new IllegalArgumentException(
+                "Additional charges must have at most 2 decimal places");
+    }
+
+    if (updatedTotal.precision() > 12) {
+        throw new IllegalArgumentException(
+                "Reservation total exceeds the maximum supported amount");
+    }
+
+    this.totalAmount = updatedTotal;
+    }
+
     public void changeStatus(ReservationStatus newStatus) {
         if (newStatus == null) {
             throw new IllegalArgumentException(
@@ -183,6 +261,18 @@ public class Reservation {
 
     public UUID getPhotographerId() {
         return photographerId;
+    }
+
+    public UUID getServicePackageId() {
+        return servicePackageId;
+    }
+
+    public String getServicePackageName() {
+        return servicePackageName;
+    }
+
+    public BigDecimal getServicePackagePrice() {
+        return servicePackagePrice;
     }
 
     public ReservationStatus getStatus() {
@@ -215,5 +305,13 @@ public class Reservation {
 
     public List<ReservationResource> getResources() {
         return Collections.unmodifiableList(resources);
+    }
+
+    public String getBookingReference() {
+        return bookingReference;
+    }
+
+    public UUID getServicePackageProviderId() {
+        return servicePackageProviderId;
     }
 }

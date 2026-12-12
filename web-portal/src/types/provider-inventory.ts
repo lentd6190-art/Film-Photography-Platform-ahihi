@@ -46,9 +46,22 @@ export type EquipmentFormData = Omit<
 
 export type ConsumableStatus = "ACTIVE" | "INACTIVE";
 
+export type StockMovementType = "IN" | "OUT" | "ADJUSTMENT";
+
+export interface StockMovement {
+  id: string;
+  type: StockMovementType;
+  quantity: number;
+  previousQuantity: number;
+  newQuantity: number;
+  note: string;
+  createdAt: string;
+}
+
 export interface Consumable {
   id: string;
   name: string;
+  category?: string;
   description: string;
   stockQuantity: number;
   reorderLevel: number;
@@ -56,6 +69,9 @@ export interface Consumable {
   unit: string;
   expiryDate: string;
   status: ConsumableStatus;
+  relatedServiceIds?: string[];
+  packageCompatibility?: string[];
+  stockMovements?: StockMovement[];
   createdAt: string;
   updatedAt: string;
 }

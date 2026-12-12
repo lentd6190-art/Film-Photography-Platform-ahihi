@@ -18,10 +18,10 @@ const STATUS_LABELS: Record<Equipment["status"], string> = {
 };
 
 const STATUS_STYLES: Record<Equipment["status"], string> = {
-  AVAILABLE: "bg-green-50 text-[#27845B]",
-  RENTED: "bg-orange-50 text-[#E94F00]",
-  MAINTENANCE: "bg-amber-50 text-[#D99124]",
-  INACTIVE: "bg-[#F3EEE8] text-[#806F62]",
+  AVAILABLE: "bg-green-100 text-green-700",
+  RENTED: "bg-amber-100 text-amber-800",
+  MAINTENANCE: "bg-orange-100 text-orange-700",
+  INACTIVE: "bg-stone-100 text-stone-700",
 };
 
 const CONDITION_LABELS: Record<Equipment["condition"], string> = {
@@ -125,36 +125,36 @@ export default function EquipmentPage() {
 
             <Link
               href="/dashboard/provider/equipment/create"
-              className="inline-flex items-center justify-center rounded-xl bg-[#FF5A00] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#E94F00]"
+              className="inline-flex items-center justify-center rounded-lg bg-[#FF5A00] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#E94F00]"
             >
               + Thêm thiết bị
             </Link>
           </section>
 
           <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-[18px] border border-[#E9DED2] bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
               <p className="text-sm text-[#806F62]">Tổng thiết bị</p>
               <p className="mt-2 text-3xl font-bold text-[#49382D]">
                 {loading ? "--" : equipment.length}
               </p>
             </div>
 
-            <div className="rounded-[18px] border border-[#E9DED2] bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
               <p className="text-sm text-[#806F62]">Đang sẵn sàng</p>
-              <p className="mt-2 text-3xl font-bold text-[#27845B]">
+              <p className="mt-2 text-3xl font-bold text-green-600">
                 {loading ? "--" : availableCount}
               </p>
             </div>
 
-            <div className="rounded-[18px] border border-[#E9DED2] bg-white p-5 shadow-sm">
+            <div className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
               <p className="text-sm text-[#806F62]">Đang bảo trì</p>
-              <p className="mt-2 text-3xl font-bold text-[#D99124]">
+              <p className="mt-2 text-3xl font-bold text-orange-600">
                 {loading ? "--" : maintenanceCount}
               </p>
             </div>
           </section>
 
-          <section className="rounded-[18px] border border-[#E9DED2] bg-[#FFF9F2] p-4">
+          <section className="rounded-xl border border-[#F2C9A9] bg-[#FFF3E8] p-4">
             <p className="text-sm leading-6 text-[#806F62]">
               <strong>Chế độ kiểm thử giao diện:</strong> Dữ liệu thiết bị
               hiện được lưu trên trình duyệt bằng localStorage. Chưa có kết
@@ -163,7 +163,7 @@ export default function EquipmentPage() {
             </p>
           </section>
 
-          <section className="rounded-[18px] border border-[#E9DED2] bg-white p-5 shadow-sm">
+          <section className="rounded-xl border border-[#E9DED2] bg-white p-5 shadow-sm">
             <div className="flex flex-col gap-3 md:flex-row">
               <div className="flex-1">
                 <label
@@ -178,7 +178,7 @@ export default function EquipmentPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Tên, danh mục, thương hiệu hoặc model..."
-                  className="w-full rounded-xl border border-[#DCCBBB] px-3 py-2.5 text-sm outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FF5A00]/15"
+                  className="w-full rounded-lg border border-[#DCCBBB] px-3 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100"
                 />
               </div>
 
@@ -193,7 +193,7 @@ export default function EquipmentPage() {
                   id="equipment-status"
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value)}
-                  className="w-full rounded-xl border border-[#DCCBBB] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-[#FF5A00]/15"
+                  className="w-full rounded-lg border border-[#DCCBBB] bg-white px-3 py-2.5 text-sm text-[#49382D] outline-none focus:border-[#FF5A00] focus:ring-2 focus:ring-orange-100"
                 >
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="AVAILABLE">Sẵn sàng</option>
@@ -205,7 +205,7 @@ export default function EquipmentPage() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-[18px] border border-[#E9DED2] bg-white shadow-sm">
+          <section className="overflow-hidden rounded-xl border border-[#E9DED2] bg-white shadow-sm">
             <div className="flex flex-col justify-between gap-2 border-b border-[#E9DED2] p-5 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-lg font-semibold text-[#49382D]">
@@ -245,7 +245,7 @@ export default function EquipmentPage() {
                 {equipment.length === 0 && (
                   <Link
                     href="/dashboard/provider/equipment/create"
-                    className="mt-4 inline-flex rounded-xl bg-[#FF5A00] px-4 py-2 text-sm font-medium text-white hover:bg-[#E94F00]"
+                    className="mt-4 inline-flex rounded-lg bg-[#FF5A00] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#E94F00]"
                   >
                     + Thêm thiết bị
                   </Link>
@@ -268,12 +268,12 @@ export default function EquipmentPage() {
                     {filteredEquipment.map((item) => (
                       <tr
                         key={item.id}
-                        className="transition hover:bg-[#FFF9F2]"
+                        className="transition-colors hover:bg-[#FFF3E8]"
                       >
                         <td className="px-5 py-4">
                           <Link
                             href={`/dashboard/provider/equipment/${item.id}`}
-                            className="font-semibold text-[#FF5A00] hover:text-[#E94F00] hover:underline"
+                            className="font-semibold text-[#E94F00] hover:text-[#49382D] hover:underline"
                           >
                             {item.name}
                           </Link>

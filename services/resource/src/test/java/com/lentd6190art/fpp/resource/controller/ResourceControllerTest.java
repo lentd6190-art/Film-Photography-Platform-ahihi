@@ -1,5 +1,7 @@
 package com.lentd6190art.fpp.resource.controller;
 
+import com.lentd6190art.fpp.resource.service.ResourceOwnershipService;
+
 import com.lentd6190art.fpp.resource.service.ServicePackageService;
 
 import com.lentd6190art.fpp.resource.dto.request.ResourceRequest;
@@ -46,6 +48,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration,org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
 })
 class ResourceControllerTest {
+
+    @MockitoBean
+    private ResourceOwnershipService resourceOwnershipService;
 
     @Autowired
     private MockMvc mockMvc;

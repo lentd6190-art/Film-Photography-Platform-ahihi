@@ -1,6 +1,8 @@
 package com.lentd6190art.fpp.booking.reservation;
 
 import com.lentd6190art.fpp.booking.reservation.dto.BookingCatalogResponse;
+import com.lentd6190art.fpp.booking.reservation.dto.BookingPackageResourceResponse;
+import com.lentd6190art.fpp.booking.reservation.dto.BookingServicePackageResponse;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationCreateRequest;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationUpdateRequest;
 import com.lentd6190art.fpp.booking.reservation.dto.ReservationResourceRequest;
@@ -59,6 +61,9 @@ class ReservationServiceTest {
     @Mock
     private Query nativeQuery;
 
+    @Mock
+    private ServiceSessionRepository serviceSessionRepository;
+
     @InjectMocks
     private ReservationService reservationService;
 
@@ -91,6 +96,223 @@ class ReservationServiceTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test
+    void createReservation_withServicePackage_shouldSavePackageSnapshotAndRequiredResources() {
+        UUID packageId = UUID.randomUUID();
+        UUID creativeSpaceId = UUID.randomUUID();
+        UUID equipmentId = UUID.randomUUID();
+        UUID consumableId = UUID.randomUUID();
+        UUID optionalEquipmentId = UUID.randomUUID();
+
+        Instant startTime = Instant.parse("2027-01-15T08:00:00Z");
+        Instant endTime = Instant.parse("2027-01-15T09:00:00Z");
+        BigDecimal packagePrice = new BigDecimal("275000.00");
+
+        BookingServicePackageResponse servicePackage =
+                new BookingServicePackageResponse(
+                        packageId,
+                        UUID.randomUUID(),
+                        "Complete Film Studio Package",
+                        packagePrice,
+                        60,
+                        List.of(
+                                new BookingPackageResourceResponse(
+                                        creativeSpaceId,
+                                        ResourceType.CREATIVE_SPACE,
+                                        1,
+                                        true),
+                                new BookingPackageResourceResponse(
+                                        equipmentId,
+                                        ResourceType.EQUIPMENT,
+                                        2,
+                                        true),
+                                new BookingPackageResourceResponse(
+                                        consumableId,
+                                        ResourceType.CONSUMABLE,
+                                        3,
+                                        true),
+                                new BookingPackageResourceResponse(
+                                        optionalEquipmentId,
+                                        ResourceType.EQUIPMENT,
+                                        1,
+                                        false)));
+
+        ReservationCreateRequest request = new ReservationCreateRequest(
+                startTime,
+                endTime,
+                "Reservation with service package",
+                List.of(),
+                packageId);
+
+        when(bookingCatalogClient.getServicePackage(packageId))
+                .thenReturn(servicePackage);
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.CREATIVE_SPACE,
+                creativeSpaceId))
+                .thenReturn(new BookingCatalogResponse(
+                        creativeSpaceId,
+                        "CREATIVE_SPACE",
+                        "Darkroom Studio",
+                        "Studio",
+                        new BigDecimal("100000"),
+                        "HOUR",
+                        1,
+                        null));
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId))
+                .thenReturn(new BookingCatalogResponse(
+                        equipmentId,
+                        "EQUIPMENT",
+                        "Film Camera",
+                        "Camera",
+                        new BigDecimal("50000"),
+                        "BOOKING",
+                        5,
+                        null));
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.CONSUMABLE,
+                consumableId))
+                .thenReturn(new BookingCatalogResponse(
+                        consumableId,
+                        "CONSUMABLE",
+                        "Film Roll",
+                        "35mm film",
+                        new BigDecimal("20000"),
+                        "UNIT",
+                        10,
+                        null));
+
+        when(reservationRepository.save(any(Reservation.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ReservationResponse response = reservationService.createReservation(request);
+
+        assertNotNull(response);
+        assertEquals(ReservationStatus.PENDING, response.status());
+        assertEquals(packageId, response.servicePackageId());
+        assertEquals("Complete Film Studio Package", response.servicePackageName());
+        assertEquals(0, packagePrice.compareTo(response.servicePackagePrice()));
+        assertEquals(0, packagePrice.compareTo(response.totalAmount()));
+
+        assertEquals(3, response.resources().size());
+        assertTrue(response.resources().stream()
+                .anyMatch(resource -> resource.resourceId().equals(creativeSpaceId)));
+        assertTrue(response.resources().stream()
+                .anyMatch(resource -> resource.resourceId().equals(equipmentId)));
+        assertTrue(response.resources().stream()
+                .anyMatch(resource -> resource.resourceId().equals(consumableId)));
+        assertFalse(response.resources().stream()
+                .anyMatch(resource -> resource.resourceId().equals(optionalEquipmentId)));
+
+        verify(bookingCatalogClient).getServicePackage(packageId);
+        verify(bookingCatalogClient, times(5))
+                .getResource(any(ResourceType.class), any(UUID.class));
+        verify(bookingCatalogClient, never())
+                .getResource(ResourceType.EQUIPMENT, optionalEquipmentId);
+        verify(reservationRepository).save(any(Reservation.class));
+    }
+    @Test
+    void createReservation_withServicePackage_shouldRejectInsufficientRequiredEquipment() {
+        UUID packageId = UUID.randomUUID();
+        UUID equipmentId = UUID.randomUUID();
+
+        BookingServicePackageResponse servicePackage =
+                new BookingServicePackageResponse(
+                        packageId,
+                        UUID.randomUUID(),
+                        "Equipment Package",
+                        new BigDecimal("200000"),
+                        60,
+                        List.of(
+                                new BookingPackageResourceResponse(
+                                        equipmentId,
+                                        ResourceType.EQUIPMENT,
+                                        3,
+                                        true)));
+
+        ReservationCreateRequest request = new ReservationCreateRequest(
+                Instant.parse("2027-01-15T08:00:00Z"),
+                Instant.parse("2027-01-15T09:00:00Z"),
+                "Insufficient package equipment",
+                List.of(),
+                packageId);
+
+        when(bookingCatalogClient.getServicePackage(packageId))
+                .thenReturn(servicePackage);
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId))
+                .thenReturn(new BookingCatalogResponse(
+                        equipmentId,
+                        "EQUIPMENT",
+                        "Film Camera",
+                        "Test camera",
+                        new BigDecimal("50000"),
+                        "BOOKING",
+                        2,
+                        null));
+
+        assertThrows(
+                ResourceUnavailableException.class,
+                () -> reservationService.createReservation(request));
+
+        verify(bookingCatalogClient).getServicePackage(packageId);
+        verify(bookingCatalogClient).getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId);
+        verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    void createReservation_withServicePackage_shouldRejectMissingRequiredResource() {
+        UUID packageId = UUID.randomUUID();
+        UUID equipmentId = UUID.randomUUID();
+
+        BookingServicePackageResponse servicePackage =
+                new BookingServicePackageResponse(
+                        packageId,
+                        UUID.randomUUID(),
+                        "Missing Equipment Package",
+                        new BigDecimal("200000"),
+                        60,
+                        List.of(
+                                new BookingPackageResourceResponse(
+                                        equipmentId,
+                                        ResourceType.EQUIPMENT,
+                                        1,
+                                        true)));
+
+        ReservationCreateRequest request = new ReservationCreateRequest(
+                Instant.parse("2027-01-15T08:00:00Z"),
+                Instant.parse("2027-01-15T09:00:00Z"),
+                "Missing package equipment",
+                List.of(),
+                packageId);
+
+        when(bookingCatalogClient.getServicePackage(packageId))
+                .thenReturn(servicePackage);
+
+        when(bookingCatalogClient.getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId))
+                .thenThrow(new ResourceNotFoundException(
+                        "Requested resource was not found"));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> reservationService.createReservation(request));
+
+        verify(bookingCatalogClient).getServicePackage(packageId);
+        verify(bookingCatalogClient).getResource(
+                ResourceType.EQUIPMENT,
+                equipmentId);
+        verifyNoInteractions(reservationRepository);
+    }
     @Test
     void createReservation_shouldCalculateTotalAmountCorrectly() {
         UUID creativeSpaceId = UUID.randomUUID();
@@ -418,8 +640,10 @@ class ReservationServiceTest {
                 2,
                 new BigDecimal("50000"));
 
+        UUID consumableId = UUID.randomUUID();
+
         ReservationResource consumable = new ReservationResource(
-                UUID.randomUUID(),
+                consumableId,
                 ResourceType.CONSUMABLE,
                 1,
                 new BigDecimal("20000"));
@@ -446,6 +670,18 @@ class ReservationServiceTest {
                         5,
                         null));
 
+        when(bookingCatalogClient.getResource(
+                ResourceType.CONSUMABLE,
+                consumableId))
+                .thenReturn(new BookingCatalogResponse(
+                        consumableId,
+                        "CONSUMABLE",
+                        "Film Paper",
+                        "Test consumable",
+                        new BigDecimal("20000"),
+                        "UNIT",
+                        10,
+                        null));
         when(reservationRepository.sumPendingEquipmentQuantity(
                 equipmentId,
                 ResourceType.EQUIPMENT,
@@ -464,6 +700,23 @@ class ReservationServiceTest {
                 reservationId))
                 .thenReturn(0L);
 
+        when(reservationRepository.sumPendingEquipmentQuantity(
+                consumableId,
+                ResourceType.CONSUMABLE,
+                startTime,
+                endTime,
+                ReservationStatus.PENDING,
+                reservationId))
+                .thenReturn(0L);
+
+        when(reservationRepository.sumActiveEquipmentAllocationQuantity(
+                consumableId,
+                ResourceType.CONSUMABLE,
+                startTime,
+                endTime,
+                AllocationStatus.ACTIVE,
+                reservationId))
+                .thenReturn(0L);
         when(resourceAllocationRepository.saveAll(any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -482,7 +735,7 @@ class ReservationServiceTest {
 
         List<ResourceAllocation> allocations = captor.getValue();
 
-        assertEquals(2, allocations.size());
+        assertEquals(3, allocations.size());
 
         assertTrue(allocations.stream().allMatch(
                 allocation -> allocation.getStatus() == AllocationStatus.ACTIVE));
@@ -492,6 +745,9 @@ class ReservationServiceTest {
 
         assertTrue(allocations.stream().anyMatch(
                 allocation -> allocation.getResourceId().equals(equipmentId)));
+
+        assertTrue(allocations.stream().anyMatch(
+                allocation -> allocation.getResourceId().equals(consumableId)));
 
         assertTrue(allocations.stream().allMatch(
                 allocation -> allocation.getStartTime().equals(startTime)
@@ -620,6 +876,7 @@ class ReservationServiceTest {
                         "BOOKING",
                         5,
                         null));
+
 
         when(reservationRepository.sumPendingEquipmentQuantity(
                 equipmentId,
@@ -826,26 +1083,55 @@ class ReservationServiceTest {
                 Instant.parse("2026-12-10T08:00:00Z"),
                 Instant.parse("2026-12-10T09:00:00Z"),
                 "Confirmed reservation");
-                ReflectionTestUtils.setField(reservation, "id", reservationId);
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
 
         reservation.changeStatus(ReservationStatus.CONFIRMED);
 
-        ReservationResource reservationResource = new ReservationResource(
+        ReservationResource creativeSpaceResource = new ReservationResource(
                 UUID.randomUUID(),
                 ResourceType.CREATIVE_SPACE,
                 1,
                 new BigDecimal("100000"));
 
-        ResourceAllocation allocation = new ResourceAllocation(
+        ReservationResource equipmentResource = new ReservationResource(
+                UUID.randomUUID(),
+                ResourceType.EQUIPMENT,
+                2,
+                new BigDecimal("150000"));
+
+        ReservationResource consumableResource = new ReservationResource(
+                UUID.randomUUID(),
+                ResourceType.CONSUMABLE,
+                1,
+                new BigDecimal("50000"));
+
+        ResourceAllocation creativeSpaceAllocation = new ResourceAllocation(
                 reservationId,
-                reservationResource,
+                creativeSpaceResource,
                 Instant.parse("2026-12-10T08:00:00Z"),
                 Instant.parse("2026-12-10T09:00:00Z"));
+
+        ResourceAllocation equipmentAllocation = new ResourceAllocation(
+                reservationId,
+                equipmentResource,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"));
+
+        ResourceAllocation consumableAllocation = new ResourceAllocation(
+                reservationId,
+                consumableResource,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"));
+
+        List<ResourceAllocation> allocations = List.of(
+                creativeSpaceAllocation,
+                equipmentAllocation,
+                consumableAllocation);
 
         when(resourceAllocationRepository.findAllByReservationIdAndStatus(
                 reservationId,
                 AllocationStatus.ACTIVE))
-                .thenReturn(List.of(allocation));
+                .thenReturn(allocations);
 
         when(reservationRepository.findWithLockByIdAndPhotographerId(
                 reservationId,
@@ -855,8 +1141,14 @@ class ReservationServiceTest {
 
         assertEquals(ReservationStatus.CANCELLED, reservation.getStatus());
         assertEquals(ReservationStatus.CANCELLED, response.status());
-        assertEquals(AllocationStatus.RELEASED, allocation.getStatus());
-        assertNotNull(allocation.getReleasedAt());
+
+        assertEquals(AllocationStatus.RELEASED, creativeSpaceAllocation.getStatus());
+        assertEquals(AllocationStatus.RELEASED, equipmentAllocation.getStatus());
+        assertEquals(AllocationStatus.RELEASED, consumableAllocation.getStatus());
+
+        assertNotNull(creativeSpaceAllocation.getReleasedAt());
+        assertNotNull(equipmentAllocation.getReleasedAt());
+        assertNotNull(consumableAllocation.getReleasedAt());
 
         verify(reservationRepository)
                 .findWithLockByIdAndPhotographerId(reservationId, photographerId);
@@ -866,10 +1158,8 @@ class ReservationServiceTest {
                 .findAllByReservationIdAndStatus(
                         reservationId,
                         AllocationStatus.ACTIVE);
-        verify(resourceAllocationRepository)
-                .saveAll(List.of(allocation));
+        verify(resourceAllocationRepository).saveAll(allocations);
     }
-
     @Test
     void cancelReservation_shouldRejectAlreadyCancelledReservation() {
         UUID reservationId = UUID.randomUUID();
@@ -953,6 +1243,45 @@ class ReservationServiceTest {
         verifyNoInteractions(bookingCatalogClient);
         verify(reservationRepository, never()).save(any(Reservation.class));
     }
+
+        @Test
+        void cancelReservation_shouldRejectWhenServiceSessionIsInProgress() {
+        UUID reservationId = UUID.randomUUID();
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                Instant.parse("2026-12-10T08:00:00Z"),
+                Instant.parse("2026-12-10T09:00:00Z"),
+                "Reservation with active session");
+
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+        reservation.changeStatus(ReservationStatus.CONFIRMED);
+
+        ServiceSession session = new ServiceSession(
+                reservation,
+                UUID.randomUUID(),
+                Instant.parse("2026-12-10T08:15:00Z"));
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId))
+                .thenReturn(java.util.Optional.of(reservation));
+
+        when(serviceSessionRepository.findByReservationId(reservationId))
+                .thenReturn(java.util.Optional.of(session));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> reservationService.cancelReservation(reservationId));
+
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getStatus());
+        assertEquals(SessionStatus.IN_PROGRESS, session.getStatus());
+
+        verify(serviceSessionRepository).findByReservationId(reservationId);
+        verify(resourceAllocationRepository, never())
+                .findAllByReservationIdAndStatus(any(), any());
+        verify(resourceAllocationRepository, never()).saveAll(any());
+        }
 
     @Test
     void getReservationById_shouldRejectReservationOwnedByAnotherPhotographer() {
@@ -1089,6 +1418,72 @@ class ReservationServiceTest {
 
         verifyNoInteractions(bookingCatalogClient);
     }
+
+        @Test
+        void updateReservation_withServicePackage_shouldRejectResourceChanges() {
+        UUID reservationId = UUID.randomUUID();
+        UUID packageId = UUID.randomUUID();
+        UUID originalEquipmentId = UUID.randomUUID();
+        UUID replacementEquipmentId = UUID.randomUUID();
+
+        Instant startTime = Instant.parse("2026-12-10T08:00:00Z");
+        Instant endTime = Instant.parse("2026-12-10T09:00:00Z");
+
+        Reservation reservation = new Reservation(
+                photographerId,
+                startTime,
+                endTime,
+                "Original package reservation");
+
+        reservation.selectServicePackage(
+                packageId,
+                UUID.randomUUID(),
+                "Complete Film Studio Package",
+                new BigDecimal("275000.00"));
+
+        reservation.addResource(new ReservationResource(
+                originalEquipmentId,
+                ResourceType.EQUIPMENT,
+                1,
+                new BigDecimal("50000.00")));
+
+        reservation.recalculateTotalAmount();
+
+        try {
+                java.lang.reflect.Field idField =
+                        Reservation.class.getDeclaredField("id");
+                idField.setAccessible(true);
+                idField.set(reservation, reservationId);
+        } catch (ReflectiveOperationException exception) {
+                throw new RuntimeException(exception);
+        }
+
+        when(reservationRepository.findWithLockByIdAndPhotographerId(
+                reservationId,
+                photographerId)).thenReturn(java.util.Optional.of(reservation));
+
+        ReservationUpdateRequest request = new ReservationUpdateRequest(
+                Instant.parse("2026-12-10T10:00:00Z"),
+                Instant.parse("2026-12-10T11:00:00Z"),
+                "Attempt to replace package resource",
+                List.of(new ReservationResourceRequest(
+                        replacementEquipmentId,
+                        ResourceType.EQUIPMENT,
+                        1)));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> reservationService.updateReservation(reservationId, request));
+
+        assertEquals(startTime, reservation.getStartTime());
+        assertEquals(endTime, reservation.getEndTime());
+        assertEquals("Original package reservation", reservation.getNotes());
+        assertEquals(packageId, reservation.getServicePackageId());
+        assertEquals(originalEquipmentId,
+                reservation.getResources().get(0).getResourceId());
+
+        verifyNoInteractions(bookingCatalogClient);
+        }
 
     @Test
     void updateReservation_shouldUpdateReservationAndRecalculateTotalAmount()
